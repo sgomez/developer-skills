@@ -26,8 +26,9 @@
 #      "prs":[{"number":N,"isDraft":bool,"unresolved":N,"base":"…"}]}]}
 #   Only OPEN sub-issues are listed. `integration` (spec mode only) is the
 #   integration branch agent/developer/spec-<N> — whether it exists, whether it
-#   has commits main lacks, and its open PR into main, if any. `integrated`: a PR closing the sub-issue is already
-#   merged into that branch (spec mode only). The spec PR, which closes every
+#   has commits main lacks, and its open PR into main, if any. `integrated`: a PR closing the sub-issue is
+#   merged into that branch, its merge commit not yet on main, and the issue
+#   not reopened since (spec mode only). The spec PR, which closes every
 #   sub-issue, is left out of each sub-issue's prs.
 #   On failure: {"error":"…"} and exit 1.
 set -uo pipefail
@@ -68,7 +69,7 @@ pr_state() {
 
 # ticket <N> — one sub-issue as a JSON object.
 ticket() {
-  local n="$1" info body complex native refs blockers b prs pr base st integrated closes
+  local n="$1" info body complex native refs blockers b prs pr base st integrated closes reopened oid at
   info="$(gh issue view "$n" --json title,labels,body 2>/dev/null)" || die "gh issue view $n failed"
   body="$(jq -r '.body // ""' <<<"$info")"
 
@@ -97,10 +98,21 @@ ticket() {
   done < <(gh pr list --state open --search "\"Closes #$n\" in:body" --json number,baseRefName,headRefName,body \
     --jq ".[] | select(.headRefName != \"$branch\") | select(.body | test(\"$closes\")) | \"\\(.number) \\(.baseRefName)\"" 2>/dev/null)
 
+  # Integrated: a merged PR into the branch closes it, its merge commit has not
+  # reached main yet — a branch recreated after the spec PR merged inherits
+  # nothing — and nobody reopened the issue since: reopened is undelivered.
   integrated=false
-  if [[ "$in_spec" == true ]] \
-    && [[ "$(gh pr list --state merged --base "$branch" --search "\"Closes #$n\" in:body" --json body --jq "[.[] | select(.body | test(\"$closes\"))] | length" 2>/dev/null)" =~ ^[1-9] ]]; then
-    integrated=true
+  if [[ "$in_spec" == true ]]; then
+    reopened="$(gh api "repos/$repo/issues/$n/events" --paginate \
+      --jq '.[] | select(.event == "reopened") | .created_at' 2>/dev/null | sort | tail -1)"
+    while read -r oid at; do
+      [[ -n "$oid" ]] || continue
+      [[ "$(gh api "repos/$repo/compare/main...$oid" --jq .ahead_by 2>/dev/null)" =~ ^[1-9] ]] || continue
+      [[ -n "$reopened" && ! "$reopened" < "$at" ]] && continue
+      integrated=true
+      break
+    done < <(gh pr list --state merged --base "$branch" --search "\"Closes #$n\" in:body" --json body,mergeCommit,mergedAt \
+      --jq ".[] | select(.body | test(\"$closes\")) | \"\\(.mergeCommit.oid) \\(.mergedAt)\"" 2>/dev/null)
   fi
 
   jq -c --argjson n "$n" --argjson complex "$complex" --argjson prs "$prs" \

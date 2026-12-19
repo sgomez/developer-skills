@@ -54,6 +54,9 @@ const MAX_FIX_CYCLES = 3
 const MAX_MERGE_FIXES = 4 // backstop on a main that never stops moving
 const SMALL = { model: 'haiku', effort: 'low' }
 const STRUCTURED = 'Report through the structured output tool, not a RESULT line.'
+// Workers share the session scratchpad and run at once: a fixed file name
+// there is read back with another worker's content.
+const SCRATCH = 'Temporary files go in a folder of your own, made once with `mktemp -d -p <scratchpad>`: other workers write to the scratchpad at the same time, so a fixed name there can hold their content when you read it back.'
 const BARE = 'Every command goes in its own Bash call, exactly as written: no pipes, no `;`/`&&`, no extra flags — permission rules and the merge hook match the bare command.'
 const TRACKER = A.localTracker
   ? 'The tracker is local: make tracker writes per docs/agents/issue-tracker.md in this checkout, scoped to `.scratch/`, committed as `chore(tracker): …` (LOCAL-HOST.md).'
@@ -111,6 +114,7 @@ const WORK = {
     url: { type: 'string' },
     reason: { type: 'string' },
     held: { type: 'boolean', description: 'blocked because git says the branch is already used by another worktree' },
+    empty: { type: 'boolean', description: 'merge-fix: blocked because, merged with the base, the PR has no diff of its own left' },
   },
   required: ['status'],
 }
@@ -138,7 +142,7 @@ const GATE_RESULT = {
 const MERGE_RESULT = {
   type: 'object',
   properties: {
-    outcome: { enum: ['merged', 'dirty', 'escalate'], description: "the merge command's own result: once it merged, merged — bookkeeping failures go in notes" },
+    outcome: { enum: ['merged', 'dirty', 'empty', 'escalate'], description: "the merge command's own result: once it merged, merged — bookkeeping failures go in notes" },
     reason: { type: 'string' },
     notes: { type: 'string', description: 'KEPT / WARN lines from the cleanup, verbatim' },
   },
@@ -201,9 +205,11 @@ const shortTitle = title => {
 // work either way.
 const MERGE_FIX = (pr, base = 'main') => `MERGE-FIX job. PR #${pr} cannot be merged into ${base} (conflict with a previously merged change). In your worktree get the PR branch per the fix-that-pushes checkout in \`docs/agents/code-host.md\` (GitHub default: \`git fetch origin pull/${pr}/head:${FIX_BRANCH(pr)}\`, then \`git checkout ${FIX_BRANCH(pr)}\` as a separate call — never joined with \`&&\`, which the worktree sandbox refuses; do not use \`gh pr checkout\` or check out the branch by name, another worktree may hold it). If git also refuses \`${FIX_BRANCH(pr)}\`, use \`${FIX_BRANCH(pr)}-merge\` in both commands; never any other name, the cleanup matches on those two.
 
-Then \`git fetch origin ${base}\` and merge \`origin/${base}\` into the branch (\`git merge origin/${base}\`), resolving the conflicts as they come — using the resolving-merge-conflicts skill if it appears in your available skills. A merge, never a rebase: the push below must not need force, and the PR's diff stays its own work either way. When the same thing was built twice — on the base and in this PR — keep one, the base's unless the PR's is the one the spec asks for, and move the PR's callers onto it.
+Then \`git fetch origin ${base}\` and merge \`origin/${base}\` into the branch (\`git merge origin/${base}\`), resolving the conflicts as they come — using the resolving-merge-conflicts skill if it appears in your available skills. A merge, never a rebase: the push below must not need force, and the PR's diff stays its own work either way. When the same thing was built twice — on the base and in this PR — keep one, the base's unless the PR's is the one the spec asks for, and move the PR's callers onto it. Only the duplicate goes: everything else the PR brings (its fixes, its tests) stays.
 
-Run the project checks. Then read the PR's branch name with \`gh pr view ${pr} --json headRefName --jq .headRefName\`, and push with \`git push origin HEAD:<that name>\`: the name written in literally, the command bare in a call of its own — no \`$(…)\`, no pipe, never \`--force\` or \`--force-with-lease\`. On a local code host merge local \`${base}\` instead; committing is publishing, there is nothing to push. ${STRUCTURED}`
+Then \`git diff --stat origin/${base} HEAD\`. Empty → the PR has nothing of its own left: push nothing, report status blocked with empty set, and say what it duplicated.
+
+Run the project checks. Then read the PR's branch name with \`gh pr view ${pr} --json headRefName --jq .headRefName\`, and push with \`git push origin HEAD:<that name>\`: the name written in literally, the command bare in a call of its own — no \`$(…)\`, no pipe, never \`--force\` or \`--force-with-lease\`. On a local code host merge local \`${base}\` instead; committing is publishing, there is nothing to push. ${SCRATCH} ${STRUCTURED}`
 
 if (A.mergeFix) {
   const m = await agent(MERGE_FIX(A.mergeFix), {
@@ -226,7 +232,7 @@ const plan = await agent(
 bash ${A.scripts}/spec-plan.sh ${SPEC}${A.sub ? ' ' + A.sub : ''}`
     : `Plan /developer's run on issue ${SPEC}${A.sub ? `, sub-issue ${A.sub} only` : ''}, using the Delivery operations in docs/agents/issue-tracker.md and the change operations in docs/agents/code-host.md. Read no more than those operations need.
 - mode: "sub" when a sub-issue was given; else "spec" if issue ${SPEC} has sub-issues, "single" if it has none (then the issue itself is the only ticket). More than 50 sub-issues → error "split the spec".
-- tickets: each OPEN sub-issue (or the one issue): number, title, labels, complex (its \`## Complexity\` section starts with "complex"), blockers (open issues blocking it, from dependency links and its \`## Blocked by\` section), prs (open changes that close it, each with its count of unresolved review threads and its target branch as base; leave out the change whose source branch is \`${BRANCH}\`), integrated (a change closing it is already merged into \`${BRANCH}\`).
+- tickets: each OPEN sub-issue (or the one issue): number, title, labels, complex (its \`## Complexity\` section starts with "complex"), blockers (open issues blocking it, from dependency links and its \`## Blocked by\` section), prs (open changes that close it, each with its count of unresolved review threads and its target branch as base; leave out the change whose source branch is \`${BRANCH}\`), integrated (a change closing it is merged into \`${BRANCH}\`, that merge is not on main yet, and the issue was not reopened after it).
 - integration (spec mode only): exists (branch \`${BRANCH}\` exists on the code host), ahead (it has commits main lacks), pr (the open change from \`${BRANCH}\` into main, if any, with the same fields as prs).`,
   { label: 'plan', phase: 'Plan', schema: PLAN, ...SMALL },
 )
@@ -312,11 +318,11 @@ async function localCleanup(s) {
   })
 }
 
-const REVIEW_PROMPT = pr => `Review PR #${pr} by running the review-pr skill on it — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Post the review (inline comments + summary) as a single COMMENT submission — never an approval event — and do not mark the PR ready or merge; those are the orchestrator's. ${STRUCTURED}`
+const REVIEW_PROMPT = pr => `Review PR #${pr} by running the review-pr skill on it — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Post the review (inline comments + summary) as a single COMMENT submission — never an approval event — and do not mark the PR ready or merge; those are the orchestrator's. ${SCRATCH} ${STRUCTURED}`
 
 const SPEC_PR_NOTE = `\n\nThis PR delivers spec #${SPEC} whole: its sub-issues were built one by one and merged into \`${BRANCH}\` without a review of their own, so this is the only review the spec gets. Review it against the spec issue and every one of its sub-issues, closed ones included: a sub-issue is closed as soon as it is integrated.
 
-Sub-issues that share a mechanism (a hook, a component, a listener, a store) were each checked alone, if at all. Check the combinations: the cases where two of them are active at once, one inside or on top of the other. Confirm each one with a throwaway test you write and run in your worktree, then delete — never commit or push it — and report every combination that misbehaves as [blocking]. On a re-review, do the same for whatever the fix changed in a shared mechanism: a fix there can break a combination that worked before.`
+Sub-issues that share a mechanism (a hook, a component, a listener, a store) were each checked alone, if at all. Check the combinations: the cases where two of them are active at once, one inside or on top of the other. Confirm each one with a throwaway test you write and run in your worktree, then delete — never commit or push it — and report every combination that misbehaves as [blocking]. Only code resolves a finding: a sub-issue reopened, a \`Closes\` line dropped or a PR body that now promises less leaves it [blocking]. On a re-review, do the same for whatever the fix changed in a shared mechanism: a fix there can break a combination that worked before.`
 
 async function review(s, rereview) {
   for (let attempt = 0; ; attempt++) {
@@ -359,7 +365,7 @@ async function fixUntilClean(s, ci, once) {
     let f
     for (let attempt = 0; ; attempt++) {
       f = await work(
-        `FIX job. PR #${s.pr}. Run the fix-pr skill to address the review's [blocking] and [fix] findings — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Your local branch is \`${FIX_BRANCH(s.pr)}\` (\`-r2\`, \`-r3\`… when it is held), not \`fix/pr-${s.pr}\`. Pushing the fixes and replying to the review threads are part of your delegated task.${extra} ${STRUCTURED}`,
+        `FIX job. PR #${s.pr}. Run the fix-pr skill to address the review's [blocking] and [fix] findings — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Your local branch is \`${FIX_BRANCH(s.pr)}\` (\`-r2\`, \`-r3\`… when it is held), not \`fix/pr-${s.pr}\`. Pushing the fixes and replying to the review threads are part of your delegated task. A [blocking] finding is fixed in code or not at all: never narrow the PR to make it go away — no dropping \`Closes\` lines, reopening issues or rewriting the body to promise less. One that is beyond a fix (a sub-issue not built, a feature missing) → report status blocked naming it.${extra} ${SCRATCH} ${STRUCTURED}`,
         {
           label: `fix #${s.pr} (${s.cycles})`, phase: s.phase, agentType: 'developer-skills:code-author',
           model: s.cycles === 1 ? s.tier : 'opus', isolation: 'worktree', schema: WORK,
@@ -381,7 +387,7 @@ async function fixUntilClean(s, ci, once) {
     // the verdict.
     if (s.into === BRANCH) return null
     const r = await review(s, true)
-    if (r.verdict === 'CLEAN') { s.verdict = 'CLEAN'; return null }
+    if (r.verdict === 'CLEAN') { s.verdict = 'CLEAN'; s.pendingFixes = r.fixes || 0; return null }
     // No new commits since the last review: the findings stand, which is
     // this cycle's NEEDS_FIXES.
     if (r.verdict === 'blocked' && !r.noNewCommits) return `re-review blocked: ${r.reason ?? ''}`
@@ -409,14 +415,20 @@ function gate(s, rerunUsed) {
 
 // Into the integration branch the sub-issue is closed by hand: \`Closes\` only
 // fires on main, and GitHub's sub-issue progress should track the run. The
-// spec PR closes the spec and any sub-issue still open.
+// spec PR closes the spec and any sub-issue still open — only once its own
+// \`Closes\` lines still name them all: a fixer or a human who took one out
+// was saying the spec is not complete.
 function merge(s) {
   const into = s.into === BRANCH
   const issues = s.isSpec ? [SPEC, ...s.closes] : [s.n]
   const state = issues.map(n => `gh issue view ${n} --json state --jq '"issue=${n} " + .state'`).join('\n')
+  const check = s.isSpec
+    ? `\`gh pr view ${s.pr} --json closingIssuesReferences --jq '[${issues.join(',')}] - [.closingIssuesReferences[].number] | "missing=" + (map(tostring) | join(","))'\`${A.github ? '' : ' (another host: the issues the change closes, per docs/agents/code-host.md)'}. Anything after \`missing=\` → outcome escalate, reason "the spec PR no longer closes #<those numbers>", stop.`
+    : `\`gh pr view ${s.pr} --json files --jq '.files | length'\`${A.github ? '' : ' (another host: the change\'s changed-file count)'}. 0 → outcome empty, stop: the PR has no diff of its own.`
   return agent(
     `Merge PR #${s.pr} (${s.isSpec ? 'spec' : 'sub-issue'} #${s.n}) ${into ? `into the integration branch \`${BRANCH}\`` : 'into main'} and close the books. Stay in the current directory — the primary checkout. ${BARE} ${TRACKER}
 
+0. ${check}
 1. ${A.ci === false || into ? `\`gh pr ready ${s.pr}\` ("already ready" is fine), then ` : ''}\`gh pr merge ${s.pr} --merge\` — alone, no \`--delete-branch\`. A conflict (not mergeable) → outcome dirty, stop. Denied, or any other failure → outcome escalate quoting it, stop.
 **Once step 1 has merged, the outcome is merged, whatever happens below.** A bookkeeping command that is denied or fails is reported in notes, never as escalate or dirty.
 2. \`gh pr view ${s.pr} --json headRefName,headRefOid --jq '.headRefName + " " + .headRefOid'\` — prints <branch> <sha>.
@@ -479,6 +491,7 @@ async function mergePath(s) {
           return finish(s, base === BRANCH ? 'integrated' : 'merged')
         }
         if (m.outcome === 'escalate') return escalate(s, m.reason ?? 'merge failed')
+        if (m.outcome === 'empty') return escalate(s, `PR #${s.pr} has no diff of its own against ${base}: #${s.n}'s work is not in it`)
         v = { verdict: 'DIRTY' }
       }
       if (v.verdict === 'ESCALATE') return escalate(s, v.reason ?? 'checks gate')
@@ -505,6 +518,7 @@ async function mergePath(s) {
         label: `merge-fix #${s.pr} (${s.mergefix})`, phase: s.phase, agentType: 'developer-skills:code-author',
         model: fixModel, isolation: 'worktree', schema: WORK,
       })
+      if (f?.empty) return escalate(s, `merged with ${base}, PR #${s.pr} has no diff of its own left: #${s.n}'s work is not in it (${f.reason ?? 'it duplicated the base'})`)
       if (!f || f.status !== 'pr') {
         if (fixModel === 'opus') return escalate(s, `merge-fix blocked: ${f?.reason ?? 'worker died'}`)
         log(`#${s.n} merge-fix on Sonnet blocked — retrying on Opus`)
@@ -553,6 +567,7 @@ Run the implement-issue skill on the sub-issue, on branch \`${ISSUE_BRANCH(s.n)}
 Base branch: \`${BRANCH}\`, the spec's integration branch, not main. Fetch it, branch from \`origin/${BRANCH}\` and open the PR with \`${BRANCH}\` as its base: wherever the skill says main, read \`${BRANCH}\`. It already holds the sub-issues this one depends on.
 Read the spec issue #${SPEC} in full as well, whatever the extract says: the other sub-issues are built in parallel with yours, on the same code, and the spec is what says how they fit together.
 Before you push and open the PR, fetch \`${BRANCH}\` again and merge \`origin/${BRANCH}\` into your branch (a merge, never a rebase): sub-issues built alongside yours may have landed since you started. Resolve any conflict, and wherever they added something yours duplicates — a helper, a hook, a component — keep theirs and drop yours. Where your work and theirs now meet (a screen of yours inside one of theirs, or the other way round), make them behave together and test that. Run the checks again after the merge.` : ''}
+${SCRATCH} Before you build, check the issue you read is #${s.n} — its \`number\` field, not the file name: anything else is another job's issue.
 Whatever deserves a record goes in the PR body. Report only a PR number you have confirmed exists. ${STRUCTURED}`,
       { label: `build #${s.n}`, phase: s.phase, agentType: 'developer-skills:code-author', model: s.tier, isolation: 'worktree', schema: WORK },
     )
@@ -684,10 +699,11 @@ Use the title as printed, with any double quote replaced by a single one. Report
           spec.verdict = 'NEEDS_FIXES'
           const why = await fixUntilClean(spec, null)
           if (why) return escalate(spec, why)
-        } else if (r.fixes > 0) {
-          // Nothing blocks, but the review asked for changes: one fixer
-          // does them, and the checks gate judges the result. A fixer that
-          // gets nowhere leaves them on the PR — they never blocked.
+        } else spec.pendingFixes = r.fixes || 0
+        if (spec.pendingFixes > 0) {
+          // Nothing blocks, but the last review asked for changes: one
+          // fixer does them, and the checks gate judges the result. A fixer
+          // that gets nowhere leaves them on the PR — they never blocked.
           const why = await fixUntilClean(spec, null, true)
           if (why) log(`spec PR #${spec.pr}: [fix] findings left on the PR (${why})`)
         }

@@ -63,36 +63,36 @@ run() {
 # --- targeted --branch: pushed branch + clean worktree → both removed -------
 T="targeted-pushed"
 new_fixture t1
-mkwt agent/issue-01-a "$W/wt1"; pushbr agent/issue-01-a
+mkwt agent/issue-01-a "$W/agent-wt1"; pushbr agent/issue-01-a
 run "$R" --branch 'agent/issue-01-*'
 assert_rc 0
 assert_contains "$OUT" "REMOVED worktree"
 assert_contains "$OUT" "DELETED branch agent/issue-01-a"
-assert_no_dir "$W/wt1"
+assert_no_dir "$W/agent-wt1"
 assert_no_branch agent/issue-01-a
 assert_contains "$OUT" "OK removed=1 branches_deleted=1 kept=0 held=0 leftover=0"
 
 # --- unpushed branch: worktree goes, branch is the only copy and stays ------
 T="unpushed-branch-kept"
 new_fixture t2
-mkwt agent/issue-02-b "$W/wt1"                     # never pushed
+mkwt agent/issue-02-b "$W/agent-wt1"                     # never pushed
 run "$R" --branch 'agent/issue-02-*'
 assert_rc 0
 assert_contains "$OUT" "REMOVED worktree"
 assert_contains "$OUT" "KEPT branch agent/issue-02-b (tip not on any remote"
-assert_no_dir "$W/wt1"
+assert_no_dir "$W/agent-wt1"
 assert_branch agent/issue-02-b
 
 # --- dirty worktree: kept with reason, branch survives via checkout guard ---
 T="dirty-worktree-kept"
 new_fixture t3
-mkwt agent/issue-03-c "$W/wt1"; pushbr agent/issue-03-c
-echo scratch > "$W/wt1/untracked-junk.txt"
+mkwt agent/issue-03-c "$W/agent-wt1"; pushbr agent/issue-03-c
+echo scratch > "$W/agent-wt1/untracked-junk.txt"
 run "$R" --branch 'agent/issue-03-*'
 assert_rc 0
 assert_contains "$OUT" "KEPT worktree"
 assert_contains "$OUT" "dirty — 1 uncommitted path"
-assert_dir "$W/wt1"
+assert_dir "$W/agent-wt1"
 assert_contains "$OUT" "KEPT branch agent/issue-03-c (still checked out elsewhere)"
 assert_branch agent/issue-03-c
 
@@ -109,31 +109,44 @@ assert_no_dir "$W/rev1"
 # --- sweep is path-only: worker dir swept, the rest of the repo untouched ---
 T="sweep-path-only"
 new_fixture t5
-mkwt improvised/name-1 "$W/wt1"; pushbr improvised/name-1
+mkwt improvised/name-1 "$W/agent-wt1"; pushbr improvised/name-1
 mkwt agent/issue-99-z "$TMP/t5/outside-wt"; pushbr agent/issue-99-z
 git -C "$R" branch -q agent/old-run main           # stray branch, no worktree
 run "$R" --sweep
 assert_rc 0
 assert_contains "$OUT" "DELETED branch improvised/name-1"
 assert_no_branch improvised/name-1
-assert_no_dir "$W/wt1"
+assert_no_dir "$W/agent-wt1"
 assert_dir "$TMP/t5/outside-wt"                    # worker-named, outside dir: out of reach
 assert_branch agent/issue-99-z
 assert_not_contains "$OUT" "outside-wt"
 assert_branch agent/old-run                        # no worktree in this pass: never reaped
 assert_contains "$OUT" "leftover=0"
 
+# --- sweep leaves a human's `claude --worktree` session alone ---------------
+T="sweep-human-worktree"
+new_fixture t5b
+mkwt worktree-velvet-tumbling-rivest "$W/velvet-tumbling-rivest"
+echo wip > "$W/velvet-tumbling-rivest/wip.txt"
+mkwt agent/issue-07-w "$W/wf_run-1"; pushbr agent/issue-07-w
+run "$R" --sweep
+assert_rc 0
+assert_no_dir "$W/wf_run-1"
+assert_dir "$W/velvet-tumbling-rivest"
+assert_not_contains "$OUT" "velvet-tumbling-rivest"
+assert_contains "$OUT" "kept=0 held=0 leftover=0"
+
 # --- sweep + dirty worker worktree: KEPT and honestly counted as LEFTOVER ---
 T="sweep-dirty-leftover"
 new_fixture t6
-mkwt agent/issue-04-d "$W/wt1"; pushbr agent/issue-04-d
-echo scratch > "$W/wt1/junk.txt"
+mkwt agent/issue-04-d "$W/agent-wt1"; pushbr agent/issue-04-d
+echo scratch > "$W/agent-wt1/junk.txt"
 run "$R" --sweep
 assert_rc 0
 assert_contains "$OUT" "KEPT worktree"
 assert_contains "$OUT" "LEFTOVER worktree"
 assert_contains "$OUT" "leftover=1"
-assert_dir "$W/wt1"
+assert_dir "$W/agent-wt1"
 assert_branch agent/issue-04-d
 
 # --- worktree locked by a LIVE process: never removed, HELD not LEFTOVER ----
@@ -142,58 +155,58 @@ assert_branch agent/issue-04-d
 # owns it cleans up on exit.
 T="sweep-locked-live"
 new_fixture t6b
-mkwt agent/issue-04-l "$W/wt1"; pushbr agent/issue-04-l
-git -C "$R" worktree lock --reason "claude agent agent-abc123 (pid $$ start 849839)" "$W/wt1"
+mkwt agent/issue-04-l "$W/agent-wt1"; pushbr agent/issue-04-l
+git -C "$R" worktree lock --reason "claude agent agent-abc123 (pid $$ start 849839)" "$W/agent-wt1"
 run "$R" --sweep
 assert_rc 0
 assert_contains "$OUT" "locked by a live agent, pid $$"
 assert_contains "$OUT" "HELD worktree"
 assert_not_contains "$OUT" "LEFTOVER worktree"
 assert_contains "$OUT" "held=1 leftover=0"
-assert_dir "$W/wt1"
+assert_dir "$W/agent-wt1"
 assert_branch agent/issue-04-l                     # its branch is not reaped either
 
 # --- worktree locked by a DEAD process: stale lock lifted, worktree removed --
 T="sweep-locked-stale"
 new_fixture t6c
-mkwt agent/issue-04-s "$W/wt1"; pushbr agent/issue-04-s
+mkwt agent/issue-04-s "$W/agent-wt1"; pushbr agent/issue-04-s
 sleep 0.1 & dead_pid=$!; wait "$dead_pid" 2>/dev/null || true
-git -C "$R" worktree lock --reason "claude agent agent-dead (pid $dead_pid start 1)" "$W/wt1"
+git -C "$R" worktree lock --reason "claude agent agent-dead (pid $dead_pid start 1)" "$W/agent-wt1"
 run "$R" --sweep
 assert_rc 0
 assert_contains "$OUT" "stale lock from dead pid $dead_pid"
 assert_contains "$OUT" "REMOVED worktree"
-assert_no_dir "$W/wt1"
+assert_no_dir "$W/agent-wt1"
 assert_contains "$OUT" "held=0 leftover=0"
 
 # --- worktree locked by hand (no pid to check): never overridden -------------
 T="sweep-locked-by-hand"
 new_fixture t6d
-mkwt agent/issue-04-h "$W/wt1"; pushbr agent/issue-04-h
-git -C "$R" worktree lock --reason "mine, do not touch" "$W/wt1"
+mkwt agent/issue-04-h "$W/agent-wt1"; pushbr agent/issue-04-h
+git -C "$R" worktree lock --reason "mine, do not touch" "$W/agent-wt1"
 run "$R" --sweep
 assert_rc 0
 assert_contains "$OUT" "mine, do not touch"
 assert_contains "$OUT" "unlock it by hand to remove"
-assert_dir "$W/wt1"
+assert_dir "$W/agent-wt1"
 assert_contains "$OUT" "held=1 leftover=0"
 
 # --- --max-branches: cap trips, nothing deleted, worktrees already gone -----
 T="max-branches-cap"
 new_fixture t7
-for n in 1 2 3; do mkwt "agent/cap-$n" "$W/wt$n"; pushbr "agent/cap-$n"; done
+for n in 1 2 3; do mkwt "agent/cap-$n" "$W/wf_run-$n"; pushbr "agent/cap-$n"; done
 run "$R" --sweep --max-branches 2
 assert_rc 3
 assert_contains "$OUT" "WOULD-DELETE branch agent/cap-1"
 assert_contains "$OUT" "WOULD-DELETE branch agent/cap-3"
 assert_contains "$OUT" "ABORT 3 branches exceed --max-branches=2"
 assert_not_contains "$OUT" "DELETED branch"
-for n in 1 2 3; do assert_branch "agent/cap-$n"; assert_no_dir "$W/wt$n"; done
+for n in 1 2 3; do assert_branch "agent/cap-$n"; assert_no_dir "$W/wf_run-$n"; done
 
 # --- --keep-branches: worktree goes, branch untouched even though pushed ----
 T="keep-branches"
 new_fixture t8
-mkwt agent/issue-05-e "$W/wt1"; pushbr agent/issue-05-e
+mkwt agent/issue-05-e "$W/agent-wt1"; pushbr agent/issue-05-e
 run "$R" --branch 'agent/issue-05-*' --keep-branches
 assert_rc 0
 assert_contains "$OUT" "REMOVED worktree"
@@ -210,7 +223,7 @@ git -C "$d/repo" commit -q --allow-empty -m init
 git -C "$d/repo" branch -q -M main
 R="$d/repo" W="$d/repo/.claude/worktrees"
 mkdir -p "$W"
-mkwt agent/issue-06-f "$W/wt1"
+mkwt agent/issue-06-f "$W/agent-wt1"
 run "$R" --branch 'agent/issue-06-*'
 assert_rc 0
 assert_contains "$OUT" "REMOVED worktree"

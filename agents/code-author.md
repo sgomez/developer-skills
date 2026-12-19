@@ -36,7 +36,8 @@ its failure modes look like data rather than like errors:
   **empty with exit 0**: the output was lost, not absent — never read it as
   "no data". `gh issue view <N> --comments` does the same with no pipe at
   all. Redirect to a file and read the file
-  (`gh issue view <N> --json body,comments > /tmp/issue.json`). A long inline
+  (`gh issue view <N> --json number,body,comments > <tmp>/issue-<N>.json`,
+  `<tmp>` being your own folder, below). A long inline
   GraphQL query has the same problem: write it to a file and pass it as
   `gh api graphql -F query=@<file>`.
 - **Two more shapes are refused outright**, with an explicit error rather than
@@ -44,6 +45,11 @@ its failure modes look like data rather than like errors:
   inside the worktree" — issue them as separate calls), and an inline
   `python3 - <<'PY' … PY` carrying several paths (write the script to the
   scratchpad directory and run it by its path).
+- **The scratchpad is shared** with every other worker of the run, and
+  they run at the same time: a fixed name there (`i.json`, `body.md`) gets
+  overwritten by another worker between your write and your read. Make a
+  folder of your own once, `mktemp -d -p <scratchpad>`, and put every
+  temporary file of the job in it, written by its printed path.
 - **Never prefix a command with `cd <worktree>`.** Your cwd already *is* the
   worktree, and the guard cannot attribute a `cd …; cmd` compound to it: it
   refuses with "this command runs `gh` … in a plain command, so what it runs

@@ -489,6 +489,76 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
   ok(st.n['merge #102'] === 2 && out[2].outcome === 'integrated', 'gate again from the queue, then integrated')
 }
 
+// ── a sub-issue that delivers nothing never passes for delivered ───────
+{
+  const { out, st, spec } = await run('merge-fix-leaves-nothing-escalates', {
+    tickets: [t(2), t(3)],
+    on: (l, p) => {
+      if (l.startsWith('merge-fix #103')) { ok(/nothing of its own left/.test(p) && /Only the duplicate goes/.test(p), 'the merge-fix checks what is left'); return { status: 'blocked', empty: true, reason: 'it built #2 again' } }
+      if (l === 'merge #103') return { outcome: 'dirty' }
+      return undefined
+    },
+  })
+  ok(out[3].outcome === 'escalated' && /no diff of its own/.test(out[3].reason), 'escalated, not integrated')
+  ok(st.n['merge-fix #103 (1)'] === 1 && !st.n['merge-fix #103 (2)'], 'no Opus retry on an empty PR')
+  ok(spec.outcome === 'draft' && !st.n['review #900'], 'the spec stays incomplete')
+}
+{
+  const { out } = await run('empty-pr-at-merge-escalates', {
+    tickets: [t(2)],
+    on: (l, p) => {
+      if (l === 'merge #102') { ok(/--json files/.test(p), 'the merge checks the PR has a diff'); return { outcome: 'empty' } }
+      return undefined
+    },
+  })
+  ok(out[2].outcome === 'escalated' && /no diff of its own/.test(out[2].reason), 'an empty PR escalates')
+}
+{
+  const { spec } = await run('spec-merge-checks-its-closes', {
+    tickets: [t(2), t(3)],
+    on: (l, p) => {
+      if (l === 'merge #900') {
+        ok(/closingIssuesReferences/.test(p) && /\[1,2,3\] - /.test(p), 'the spec merge checks its Closes against the spec')
+        return { outcome: 'escalate', reason: 'the spec PR no longer closes #3' }
+      }
+      return undefined
+    },
+  })
+  ok(spec.outcome === 'escalated' && /#3/.test(spec.reason), 'a dropped Closes escalates the spec')
+}
+{
+  const { st, spec } = await run('spec-fixer-never-descopes', {
+    tickets: [t(2)],
+    on: (l, p) => {
+      if (l === 'review #900') { ok(/Only code resolves a finding/.test(p), 'the reviewer does not accept a narrowed PR'); return { verdict: 'NEEDS_FIXES' } }
+      if (l === 'fix #900 (1)') { ok(/never narrow the PR/.test(p), 'the fixer escalates instead of descoping'); return { status: 'blocked', reason: '#2 not built' } }
+      return undefined
+    },
+  })
+  ok(spec.outcome === 'escalated' && !st.n['merge #900'], 'a fixer that cannot fix escalates the spec')
+}
+{
+  const { st, spec, at } = await run('last-review-fix-findings-applied', {
+    tickets: [t(2)],
+    on: l => {
+      if (l === 'review #900') return { verdict: 'NEEDS_FIXES' }
+      if (l === 're-review #900 (1)') return { verdict: 'CLEAN', fixes: 1 }
+      return undefined
+    },
+  })
+  ok(st.n['fix #900 (2)'] === 1 && !st.n['re-review #900 (2)'], "the clean re-review's [fix] findings get one fixer")
+  ok(at('fix #900 (2)') < at('merge #900') && spec.outcome === 'merged', 'before the merge')
+}
+{
+  const prompts = {}
+  await run('workers-get-their-own-temp-folder', {
+    tickets: [t(2)], mode: 'single',
+    on: (l, p) => { prompts[l.split(' ')[0]] = p; return l === 'review #102' ? { verdict: 'NEEDS_FIXES' } : undefined },
+  })
+  ok(['build', 'review', 'fix'].every(k => /mktemp -d/.test(prompts[k])), 'build, review and fix each make their own temp folder')
+  ok(/check the issue you read is #2/.test(prompts.build), 'the build checks it read its own issue')
+}
+
 // ── merge-fix mode, plan errors ────────────────────────────────────────
 {
   const { result, st } = await run('merge-fix-mode', {

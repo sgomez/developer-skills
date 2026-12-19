@@ -77,9 +77,14 @@ refactors, or ask.
 ### 2. Read the issue
 
 Once, with its comments, into a file — GitHub:
-`gh issue view <N> --json title,body,comments > /tmp/issue-<N>.json`, then read
-the file. (`gh issue view --comments` comes back empty inside a /developer
+`gh issue view <N> --json number,title,body,comments > <tmp>/issue-<N>.json`,
+then read the file. `<tmp>` is a folder of your own (`mktemp -d`; inside the
+scratchpad when the session has one), never a fixed name another session can
+overwrite. (`gh issue view --comments` comes back empty inside a /developer
 worktree.)
+
+Check the file's `number` is `<N>` before going on. A different number means
+you read another job's file: read the issue again into a fresh folder.
 
 The issue's `## Spec extract` carries the spec decisions that apply to it;
 read the parent spec only when that section is missing — unless the caller

@@ -13,6 +13,27 @@ Changes staged on the `next` branch, published as a new version once ready.
 - **Worker terminals now close.** When a worker stopped, its terminal was never
   told: `hc ls` leaves labels out of its output, so the lookup by agent found
   nothing and `build-387` stayed `working` for good. It now asks `hc ls --label`.
+- **A spec could reach main with a sub-issue never built.** Parallel workers
+  shared the session scratchpad, so one build read another's issue file and
+  built the wrong sub-issue. Each worker now keeps its temporary files in a
+  folder of its own and checks the issue number it read. Along the way:
+  - A sub-issue whose PR is left with no diff of its own, after a merge-fix or
+    at the merge, is escalated instead of integrated. A merge-fix keeps the
+    PR's other work and drops only the duplicate.
+  - A fixer that cannot fix a `[blocking]` finding escalates instead of
+    narrowing the PR (dropping a `Closes`, reopening the issue), and the
+    re-review no longer counts a narrowed PR as fixed.
+  - The spec PR merges only while its `Closes` lines still name the spec and
+    every sub-issue. Until now the merge closed them from the run's own list,
+    whatever the PR body said.
+  - The `[fix]` findings of the spec PR's last clean re-review are applied
+    before the merge.
+  - A sub-issue counts as integrated only while the merge that closed it is on
+    the integration branch and not yet on main, and the issue has not been
+    reopened since. A recreated branch or a reopened issue means the work is
+    still to do.
+  - The final sweep leaves `claude --worktree` sessions alone: it only touches
+    worker worktrees (`wf_*`, `agent-*`).
 
 ## [0.29.0] - 2026-10-30
 

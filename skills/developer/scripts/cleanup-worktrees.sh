@@ -20,11 +20,13 @@
 #             run (e.g. agent/developer/issue-<subissue>), never a bare agent/*.
 #   --sha     remove linked worktrees detached at this commit — the
 #             diff-reviewer case (repeatable, full SHA)
-#   --sweep   the final wrap-up pass: removes every linked worktree under the
-#             primary checkout's .claude/worktrees/ — branch or detached, any
-#             name. That path holds only harness-created worker worktrees; the
-#             sweep assumes no other agent session is live on this repo. It
-#             matches by path ONLY: a worktree elsewhere is reached only by an
+#   --sweep   the final wrap-up pass: removes every linked worker worktree
+#             under the primary checkout's .claude/worktrees/ — branch or
+#             detached. A worker's directory is named wf_* (a workflow agent)
+#             or agent-* (an Agent tool worker); any other name there is a
+#             human's `claude --worktree` session and is never touched or
+#             reported. The sweep assumes no other agent session is live on
+#             this repo. It matches by path ONLY: a worktree elsewhere is reached only by an
 #             explicit --branch/--sha, and a branch that had no worktree in
 #             this pass is never deleted (those belong to other runs).
 #   --keep-branches
@@ -121,6 +123,10 @@ flush
 # worktree it is about to remove, every later git call would lose its cwd.
 cd "$primary"
 worker_dir="$primary/.claude/worktrees/"
+is_worker_dir() {
+  [[ "$1" == "$worker_dir"* ]] || return 1
+  case "${1#"$worker_dir"}" in wf_*|agent-*) return 0 ;; *) return 1 ;; esac
+}
 
 # Uncommitted-path count: staged, unstaged, and untracked (non-ignored) files
 # all count. If git cannot answer (broken worktree link) this reports 0 and
@@ -175,7 +181,7 @@ for i in ${wt_path[@]+"${!wt_path[@]}"}; do
   # .claude/worktrees/, branch or detached, improvised name or not. A
   # worktree outside that directory is never the sweep's to take, whatever
   # its branch is called.
-  if [[ -z "$match" && $sweep -eq 1 && "${wt_path[i]}" == "$worker_dir"* ]]; then
+  if [[ -z "$match" && $sweep -eq 1 ]] && is_worker_dir "${wt_path[i]}"; then
     if [[ -n "${wt_branch[i]}" ]]; then
       match="worker path, branch ${wt_branch[i]}"
     else
@@ -294,6 +300,7 @@ if (( sweep )); then
   leftover=0
   for d in "$worker_dir"*; do
     [[ -e "$d" ]] || continue
+    is_worker_dir "$d" || continue
     is_held=0
     for h in ${held_paths[@]+"${held_paths[@]}"}; do
       [[ "$d" == "$h" ]] && { is_held=1; break; }
