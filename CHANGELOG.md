@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Changes staged on the `next` branch, published as a new version once ready.
 
+## [0.30.0] - 2027-01-01
+
 Re-run `/setup-developer-skills` in each repo to refresh its
 `docs/agents/issue-tracker.md` and `docs/agents/issue-authoring.md`.
 
@@ -1545,7 +1547,8 @@ which renamed `/to-prd` → `/to-spec` and merged `/to-plan` + `/to-issues` →
 - Plugin `agents` manifest field requires explicit `.md` file paths.
 - Moved agents to the canonical top-level `agents/` directory.
 
-[Unreleased]: https://github.com/sgomez/developer-skills/compare/v0.29.1...next
+[Unreleased]: https://github.com/sgomez/developer-skills/compare/v0.30.0...next
+[0.30.0]: https://github.com/sgomez/developer-skills/releases/tag/v0.30.0
 [0.29.1]: https://github.com/sgomez/developer-skills/releases/tag/v0.29.1
 [0.29.0]: https://github.com/sgomez/developer-skills/releases/tag/v0.29.0
 [0.28.0]: https://github.com/sgomez/developer-skills/releases/tag/v0.28.0
