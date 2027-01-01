@@ -47,6 +47,14 @@ behavioural, with verifiable criteria, and no file paths that go stale. An
 issue file with this section is **self-sufficient** — the pipeline reads
 `PRD.md` only as a fallback, when the section is missing.
 
+### Shared new mechanism → a blocking edge
+
+Children with no edge between them are built in parallel, blind to each
+other. When two of them need the same new thing (a hook, a component, a
+helper, a shared type), each builds its own version. Give it to one child and
+make the others `Blocked by` it, or cut it as a child of its own that blocks
+them all. Merely touching the same file needs no edge.
+
 ### A ticket is for an agent or for a human, never both
 
 `/developer` never starts a child labelled `ready-for-human` (or the repo's

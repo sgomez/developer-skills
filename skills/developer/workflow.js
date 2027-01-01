@@ -205,7 +205,7 @@ const shortTitle = title => {
 // work either way.
 const MERGE_FIX = (pr, base = 'main') => `MERGE-FIX job. PR #${pr} cannot be merged into ${base} (conflict with a previously merged change). In your worktree get the PR branch per the fix-that-pushes checkout in \`docs/agents/code-host.md\` (GitHub default: \`git fetch origin pull/${pr}/head:${FIX_BRANCH(pr)}\`, then \`git checkout ${FIX_BRANCH(pr)}\` as a separate call — never joined with \`&&\`, which the worktree sandbox refuses; do not use \`gh pr checkout\` or check out the branch by name, another worktree may hold it). If git also refuses \`${FIX_BRANCH(pr)}\`, use \`${FIX_BRANCH(pr)}-merge\` in both commands; never any other name, the cleanup matches on those two.
 
-Then \`git fetch origin ${base}\` and merge \`origin/${base}\` into the branch (\`git merge origin/${base}\`), resolving the conflicts as they come — using the resolving-merge-conflicts skill if it appears in your available skills. A merge, never a rebase: the push below must not need force, and the PR's diff stays its own work either way. When the same thing was built twice — on the base and in this PR — keep one, the base's unless the PR's is the one the spec asks for, and move the PR's callers onto it. Only the duplicate goes: everything else the PR brings (its fixes, its tests) stays.
+Then \`git fetch origin ${base}\` and merge \`origin/${base}\` into the branch (\`git merge origin/${base}\`), resolving the conflicts as they come. A merge, never a rebase: the push below must not need force, and the PR's diff stays its own work either way. When the same thing was built twice — on the base and in this PR — keep one, the base's unless the PR's is the one the spec asks for, and move the PR's callers onto it. Only the duplicate goes: everything else the PR brings (its fixes, its tests) stays.
 
 Then \`git diff --stat origin/${base} HEAD\`. Empty → the PR has nothing of its own left: push nothing, report status blocked with empty set, and say what it duplicated.
 
@@ -456,6 +456,27 @@ Put the cleanup's KEPT/WARN lines in notes.`,
   )
   s.notes = c?.notes ?? ''
   return finish(s, 'ready-to-merge')
+}
+
+// The spec PR opens with only its Closes lines; once clean it gets the body the
+// human reads before merging. Never worth stopping a delivery for.
+async function describeSpecPr(s) {
+  const d = await agent(
+    `Write the body of spec PR #${s.pr} (integration branch \`${BRANCH}\` into main), for a human deciding whether to merge it. Change nothing but that body: no code, no git writes. ${SCRATCH}${A.github ? '' : ' Use the operations in docs/agents/code-host.md and docs/agents/issue-tracker.md wherever they differ from the gh commands below.'}
+
+1. \`gh pr view ${s.pr} --json body,files,comments,reviews\`. If the body holds more than its "Delivers spec" line and its \`Closes\` lines, someone already wrote it: stop, notes empty.
+2. Read the spec (\`gh issue view ${SPEC} --json title,body\`) and the sub-issue PRs (\`gh pr list --state merged --base ${BRANCH} --json number,title,body\`).
+3. Write the new body to a file, brief and in the language of the spec:
+   - the "Delivers spec" line and every \`Closes\` line, copied exactly from the current body: add none, drop none;
+   - \`## Summary\`: what changes, as the smallest view that shows it (a call tree, a file tree, a short diff sketch), not a list of files;
+   - \`## Evidence\`: the tests that prove it, from the sub-issue PRs' test plans, and what the review confirmed. Only what those sources say;
+   - \`## Merge danger\`: one-way or two-way door (a migration, deleted data or a published contract is one-way), and what breaks if it is wrong.
+4. \`gh pr edit ${s.pr} --body-file <file>\`, then read the body back and check every \`Closes\` line is still there; put back any that is not.
+
+notes: empty, or the error if the body could not be written.`,
+    { label: `describe #${s.pr}`, phase: s.phase, schema: NOTES, model: 'sonnet', effort: 'low' },
+  )
+  if (!d || d.notes) log(`spec PR #${s.pr}: body not written (${d?.notes || 'agent died'})`)
 }
 
 // Checks gate → serial merge, with the red-CI retry, the fix cycles a code
@@ -709,6 +730,7 @@ Use the title as printed, with any double quote replaced by a single one. Report
         }
         spec.verdict = 'CLEAN'
       }
+      await describeSpecPr(spec)
       return AUTO ? mergePath(spec) : readyToMerge(spec)
     })()
   }

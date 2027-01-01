@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Changes staged on the `next` branch, published as a new version once ready.
 
+Re-run `/setup-developer-skills` in each repo to refresh its
+`docs/agents/issue-tracker.md` and `docs/agents/issue-authoring.md`.
+
+### Added
+- **The spec PR explains itself.** Once its review is clean, its body gets a
+  summary, the evidence and the merge danger, next to the `Closes` lines it
+  already had. A body someone wrote is left alone.
+- **The review reads the repo's coding standards** (`CODING_STANDARDS.md`,
+  `CONTRIBUTING.md`): a breach is a `[fix]` finding unless the repo says it
+  blocks.
+- **Mocks must match the real dependency**, both when building and in review.
+- **Sub-issues that share a new mechanism get a blocking edge** in the
+  issue-authoring rules, so parallel builds stop inventing one version each.
+
+### Fixed
+- **Glossaries reach the workers again.** mattpocock/skills 1.3 renamed
+  `CONTEXT.md` to `GLOSSARY.md`, and `/developer` only published the old name.
+  It now publishes both, and each context's own `docs/adr/` too.
+- **The reviewer reads the issue and PR bodies.** It used `--comments`, which
+  without a terminal prints the comments and drops the body.
+
+### Documentation
+- `resolving-merge-conflicts` is gone from the dependencies: mattpocock/skills
+  removed it.
+
 ## [0.29.1] - 2026-12-19
 
 ### Fixed

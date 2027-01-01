@@ -8,7 +8,8 @@ default**: the delivery skills already carry these `gh` mechanics inline —
 this section confirms they apply and adds the sub-issue query.
 
 - **Issue ref**: the issue number (`#42` / `42`).
-- **Read an issue with comments**: `gh issue view <N> --comments`.
+- **Read an issue with comments**: `gh issue view <N> --json
+  number,title,body,comments` (without a TTY, `--comments` drops the body).
 - **Enumerate children of a parent**: the GraphQL sub-issues query (below).
 - **Discover a sub-issue's blockers**: check **both** the native dependency
   summary (`gh api repos/{owner}/{repo}/issues/<N> --jq

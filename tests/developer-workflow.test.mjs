@@ -81,6 +81,7 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
   ok(st.maxMerging === 1, `merges strictly serial (saw ${st.maxMerging})`)
   ok(spec.outcome === 'merged' && spec.pr === 900 && spec.branch === 'agent/developer/spec-1', 'the spec PR merged into main')
   ok(!st.n['harvest'] && st.n['sweep'] === 1, 'no harvest, sweep once')
+  ok(st.n['describe #900'] === 1 && st.spawned.indexOf('review #900') < st.spawned.indexOf('describe #900') && st.spawned.indexOf('describe #900') < st.spawned.indexOf('merge #900'), 'the spec PR gets its body after the review, before the merge')
 }
 
 // ── sequential ─────────────────────────────────────────────────────────
@@ -126,7 +127,15 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
   ok(out[4].outcome === 'blocked' && out[5].outcome === 'blocked', 'a dependency cycle is blocked, not deadlocked')
   ok(out[6].outcome === 'integrated' && st.spawned.filter(l => l.startsWith('build')).length === 1, 'only #6 built')
   ok(spec.outcome === 'draft' && st.n['open spec PR'] === 1, 'a partial spec gets a draft spec PR')
-  ok(!st.n['review #900'] && !st.n['merge #900'], 'and no review, no merge')
+  ok(!st.n['review #900'] && !st.n['merge #900'] && !st.n['describe #900'], 'and no review, no body, no merge')
+}
+
+{
+  const { spec } = await run('describe-failure-does-not-stop', {
+    tickets: [t(2)],
+    on: l => (l === 'describe #900' ? null : undefined),
+  })
+  ok(spec.outcome === 'merged', 'a body that could not be written does not stop the merge')
 }
 
 // ── human work ─────────────────────────────────────────────────────────

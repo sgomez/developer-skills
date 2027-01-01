@@ -134,21 +134,24 @@ pays them on top of the diff it came to read.
 Whatever the scope, read the existing feedback and the rendered diff —
 GitHub default:
 ```bash
-gh pr view --comments   # existing comments
-gh pr diff              # rendered diff with context
+gh pr view <PR> --json body,comments   # without a TTY, --comments drops the body
+gh pr diff <PR>                        # rendered diff with context
 ```
 
 Then locate the **originating spec**: the issue(s) the PR body's
 `Closes #N` references (the /developer pipeline guarantees one;
 interactively, fall back to issue refs in the branch name or commit
 messages). Read each with its comments per the tracker doc — GitHub
-default `gh issue view <N> --comments` — including the parent spec/PRD
+default `gh issue view <N> --json number,title,body,comments` — including the parent spec/PRD
 when the issue's `Parent` section names one. If no spec can be found, say
 so in the review summary and skip the spec-fidelity checks below.
 
 If the repo has a `REVIEW.md` at its root, read it now: it is the owners'
 word on what blocks and what to ignore in this repo, and where it is
 specific its lists override the generic labels in step 3.
+
+Read the repo's coding standards too, where they exist: `CODING_STANDARDS.md`,
+`CONTRIBUTING.md` and any other the agent docs link.
 
 ### 3. Review
 
@@ -179,7 +182,11 @@ Then review the scope diff. Check for:
   asserts before an asynchronous result arrives, or leans on a default that
   does the work anyway. Ask of each one what would make it fail.
   `[blocking]` when it is the only test of an acceptance criterion, `[fix]`
-  otherwise — never a note
+  otherwise — never a note. The same goes for a mock that returns, raises or
+  writes something the real dependency never would
+- **Documented standards** — a breach of the repo's written coding standards
+  is `[fix]`, citing file and rule, unless `REVIEW.md` or the standard itself
+  says it blocks. Skip what tooling already enforces
 - **Security** — injection, unvalidated input, exposed secrets
 - **Simplification** — dead code, duplication, over-engineering
 - **Refactoring smells** (never blocking) — Fowler's catalogue: mysterious

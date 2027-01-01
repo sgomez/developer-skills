@@ -139,7 +139,7 @@ This repo depends on [mattpocock/skills](https://github.com/mattpocock/skills)
 pipeline needs with `--skill`:
 
 ```bash
-npx skills add mattpocock/skills --skill setup-matt-pocock-skills,to-spec,to-tickets,tdd,grill-with-docs,grilling,domain-modeling,resolving-merge-conflicts,wayfinder,ask-matt
+npx skills add mattpocock/skills --skill setup-matt-pocock-skills,to-spec,to-tickets,tdd,grill-with-docs,grilling,domain-modeling,wayfinder,ask-matt
 ```
 
 (or `npx skills add mattpocock/skills` and pick interactively / `--skill '*'`
@@ -151,10 +151,9 @@ for everything.)
 | `to-spec` | **Required.** Publishes the spec (PRD) issue the pipeline consumes. Replaces `to-prd` (renamed in mattpocock/skills v1.1). |
 | `to-tickets` | **Required.** Breaks the spec into sub-issues with `Parent` / `Blocked by` ordering (native sub-issue and blocking links where the tracker has them). Replaces `to-issues` / `to-plan`. |
 | `tdd` | Optional. `implement-issue` carries its own red-before-green loop; `tdd` is for when you build by hand. |
-| `grill-with-docs` | Recommended. The spec interview for repos with a codebase: a `/grilling` session that also writes `CONTEXT.md` and ADRs — exactly the context docs `/developer`'s Step 0 publishes for its workers. Uses `grilling` + `domain-modeling`. |
+| `grill-with-docs` | Recommended. The spec interview for repos with a codebase: a `/grilling` session that also writes `GLOSSARY.md` and ADRs — exactly the context docs `/developer`'s Step 0 publishes for its workers. Uses `grilling` + `domain-modeling`. |
 | `grilling` / `grill-me` | The interview primitive behind `grill-with-docs`; `grill-me` is the stateless variant for when there's no codebase yet. |
 | `domain-modeling` | Used by `grill-with-docs` for the glossary / ADR vocabulary. |
-| `resolving-merge-conflicts` | Recommended, **strongly with parallel execution (the default)**. The merge-fix worker runs it to resolve conflicts between sibling PRs before merging. |
 | `ask-matt` | Optional. A router over the whole mattpocock/skills set — ask it which skill or flow fits your situation. |
 | `wayfinder` | Optional. For plans too big for one session: charts a shared map of investigation tickets on the tracker, resolved one session at a time — then feed the result to `to-spec`. |
 | `triage` | Optional. Shares the same label vocabulary. |

@@ -12,10 +12,10 @@ A run on a remote host (GitHub, GitLab) never needs this file.
 
 ## Publishing context docs (SKILL.md, step 1)
 
-- **Local tracker** — add `.scratch` to the paths of both the
-  `git status --porcelain` check and the `git add`: the tracker and change
-  files live there and workers read them through their own checkout. Exclude
-  the run's own artifacts from both with the pathspecs
+- **Local tracker** — add `.scratch` to the paths of the `git status
+  --porcelain` check: the tracker and change files live there and workers
+  read them through their own checkout. Exclude the run's own artifacts with
+  the pathspecs
   `':!.scratch/developer-*' ':!.scratch/archive'` — the workflow copy
   (`developer-workflow.js`) and the run logs older versions archived are
   never committed.

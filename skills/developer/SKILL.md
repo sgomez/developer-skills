@@ -49,14 +49,16 @@ Workers branch from `origin/main`, so a domain-context file that is not
 committed **and pushed** is invisible to them:
 
 ```bash
-git status --porcelain -- CONTEXT-MAP.md '**/CONTEXT.md' docs/adr docs/agents AGENTS.md CLAUDE.md
+git status --porcelain -uall -- GLOSSARY-MAP.md CONTEXT-MAP.md ':(glob)**/GLOSSARY.md' ':(glob)**/CONTEXT.md' ':(glob)**/docs/adr/**' docs/agents AGENTS.md CLAUDE.md
 ```
 
-If anything shows up, stage **only those paths**, commit on the current branch
+(`CONTEXT*.md` is the glossary's name before mattpocock/skills 1.3.)
+
+If anything shows up, stage **only the files listed**, commit on the current branch
 (must be `main` — if not, stop and tell the user) and push:
 
 ```bash
-git add CONTEXT-MAP.md '**/CONTEXT.md' docs/adr docs/agents AGENTS.md CLAUDE.md
+git add <the files listed>
 git commit -m "docs(domain): publish context map and ADR updates"
 git push origin main
 ```
@@ -144,8 +146,8 @@ questions, the human's merge queue, execution report.
 ## Rules
 
 - **The agent docs are read-only to this pipeline.** `AGENTS.md`,
-  `CLAUDE.md`, `CONTEXT-MAP.md`, `docs/adr/` and `docs/agents/` are
-  instructions the run obeys. The one exception is step 1's commit of edits
+  `CLAUDE.md`, the glossaries (`GLOSSARY*.md`, `CONTEXT*.md`), `docs/adr/` and
+  `docs/agents/` are instructions the run obeys. The one exception is step 1's commit of edits
   the human already made.
 - Never run `git checkout`, `git pull` or any state-changing git command
   here, except step 1's scoped commit+push.

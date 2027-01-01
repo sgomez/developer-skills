@@ -48,7 +48,9 @@ A good test:
   never internals, so it survives a refactor;
 - takes its expected values from the spec or a worked example, never
   recomputed the way the code computes them;
-- fails when the behaviour it names breaks, and only then.
+- fails when the behaviour it names breaks, and only then;
+- mocks only what the real dependency does: take the mock's behaviour from a
+  recorded response, the dependency's docs or its types, never from a guess.
 
 When your change moves what an **existing** test exercises (a listener to
 another target, a handler to another component), make that test fail once
