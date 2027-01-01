@@ -1,6 +1,6 @@
 ---
 name: developer
-description: Orchestrates unattended spec delivery — builds a spec's child issues in dependency order with code-author workers onto an integration branch (each build's model comes from the sub-issue's own ## Complexity section), then reviews the whole spec once with a diff-reviewer, runs a single fixer until CLEAN, and merges the spec PR per the repo's merge policy; a single issue gets the same build→review→fix on its own PR. The orchestration runs as a dynamic workflow (workflow.js next to this file); this skill resolves the run config, launches it and reports. Tracker- and host-agnostic — issues and changes live wherever docs/agents/issue-tracker.md and docs/agents/code-host.md say (GitHub via gh is the factory default). Factory defaults are parallel execution and manual merge; repo defaults live in docs/agents/developer-defaults.md and per-run flags (--parallel/--sequential, --auto-merge/--no-auto-merge) override them. Use when user says "/developer", "deliver this spec" (or "deliver this PRD"), "deliver this sub-issue", or wants the build→review→fix pipeline.
+description: Orchestrates unattended spec delivery — splits the spec into sub-issues when it has none (GitHub), builds a spec's child issues in dependency order with code-author workers onto an integration branch (each build's model comes from the sub-issue's own ## Complexity section), then reviews the whole spec once with a diff-reviewer, runs a single fixer until CLEAN, and merges the spec PR per the repo's merge policy; a single issue gets the same build→review→fix on its own PR. The orchestration runs as a dynamic workflow (workflow.js next to this file); this skill resolves the run config, launches it and reports. Tracker- and host-agnostic — issues and changes live wherever docs/agents/issue-tracker.md and docs/agents/code-host.md say (GitHub via gh is the factory default). Factory defaults are parallel execution and manual merge; repo defaults live in docs/agents/developer-defaults.md and per-run flags (--parallel/--sequential, --auto-merge/--no-auto-merge) override them. Use when user says "/developer", "deliver this spec" (or "deliver this PRD"), "deliver this sub-issue", or wants the build→review→fix pipeline.
 ---
 
 # Developer (launcher)
@@ -27,6 +27,7 @@ too.
 
 ```
 /developer <issue>              # spec with sub-issues → deliver them all
+                                # spec without them → split it, then deliver
                                 # plain issue → deliver just that one
 /developer <spec> <subissue>    # deliver a single specific sub-issue
 
@@ -37,6 +38,12 @@ Flags (override the repo defaults — see Run configuration):
 
 If no issue number is given, ask for it and stop; never guess one. Accept
 the bare words `parallel` / `sequential` as synonyms of the flags.
+
+A spec without sub-issues is an open issue with `/to-spec`'s headings
+(`## Problem Statement`, `## Solution`) and no open PR. The workflow cuts it
+per `SPLIT.md`, checks the cut against the spec and publishes it with no
+approval; a small one may stay whole. To approve the cut yourself, run
+`/to-tickets` first. GitHub only: elsewhere `/to-tickets` is still needed.
 
 > **Namespacing.** Installed as a plugin, the workers are
 > `developer-skills:code-author` and `developer-skills:diff-reviewer`; the
@@ -115,6 +122,7 @@ Then call **Workflow** with `scriptPath: "<root>/.scratch/developer-workflow.js"
 | `scripts`      | `<skill-dir>/scripts`, absolute |
 | `root`         | the primary checkout's absolute path (`git rev-parse --show-toplevel`) |
 | `label`        | the escalation label from `triage-labels.md` (`ready-for-human` by default) |
+| `agentLabel`   | the label of an issue ready for an agent, from the same file (`ready-for-agent` by default) |
 
 The workflow runs in the background; say in one line that it is running and
 that `/workflows` shows its progress, then end your turn. **Do not poll.** Its
@@ -129,7 +137,8 @@ within the same session, relaunch with the same `scriptPath` and `args` plus
 `resumeFromRunId` — completed agents return their cached results. In a new
 session, run `/developer <spec>` again: the plan asks the code host which
 sub-issues already have a PR, and resumes each at review or at the fix cycle
-instead of rebuilding it.
+instead of rebuilding it. A split that stopped halfway is finished from
+`.scratch/developer-split-<N>.json`, so never delete that file mid-run.
 
 **A conflict on the human's own merge** (`merge: manual`, usually the spec PR
 against a `main` that moved):

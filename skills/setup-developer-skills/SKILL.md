@@ -391,7 +391,8 @@ update.
     "allow": [
       "Bash(bash <plugin-root>/skills/developer/scripts/cleanup-worktrees.sh:*)",
       "Bash(bash <plugin-root>/skills/developer/scripts/checks-gate.sh:*)",
-      "Bash(bash <plugin-root>/skills/developer/scripts/spec-plan.sh:*)"
+      "Bash(bash <plugin-root>/skills/developer/scripts/spec-plan.sh:*)",
+      "Bash(bash <plugin-root>/skills/developer/scripts/split-spec.sh:*)"
     ]
   }
 }
@@ -481,7 +482,8 @@ what step 8 retired — and remind the user of the flow:
 1. Grill/discuss a feature → `/to-spec` publishes the spec (PRD) issue.
 2. `/to-tickets <spec>` breaks it into child issues discoverable by the
    pipeline (native sub-issues on GitHub; the tracker doc's equivalent
-   elsewhere) with `Blocked by` ordering.
+   elsewhere) with `Blocked by` ordering. On GitHub this is optional:
+   `/developer` splits a spec that has no sub-issues, without asking.
 3. `/developer <spec>` delivers them all unattended — builds onto the
    spec's integration branch, one whole-spec review → fix cycles → merge
    per the chosen policy — and sends a push notification when done.

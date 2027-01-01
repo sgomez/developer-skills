@@ -36,6 +36,11 @@ build → review → fix → merge — and pings you when it's done.
   fix cycles, checks gate and merges are the script's control flow, not a
   model re-reading a growing context on every worker result. Requires
   dynamic workflows enabled in `/config`.
+- **Splits the spec for you** (GitHub) — a spec with no sub-issues is cut into
+  them first, with no approval step: a script checks the shape, a second agent
+  looks for anything the spec asks for and no ticket covers, and only then are
+  the issues created. A small spec stays whole. Run `/to-tickets` yourself when
+  you want to approve the cut.
 - **One integration branch, one whole-spec review** — sub-issues are built
   from the tip of `agent/developer/spec-<N>` and merged into it with no review of
   their own; the spec PR into `main` is reviewed once, whole, and fixed by a
@@ -49,7 +54,7 @@ build → review → fix → merge — and pings you when it's done.
   one at a time by an extra worker (Sonnet, then Opus on a retry) before each
   (always serialized) merge. `sequential` delivers one sub-issue fully before
   the next, so each branches from a tip that already holds the previous one.
-- **Model-tiered** — `/to-tickets` rates each sub-issue as it cuts the spec
+- **Model-tiered** — whoever cuts the spec rates each sub-issue
   (a `## Complexity` section: standard → `sonnet`, complex → `opus`; missing
   → `sonnet`), so no worker is spent scoring tickets; the fixer escalates
   one tier per fix cycle.
@@ -149,7 +154,7 @@ for everything.)
 |---|---|
 | `setup-matt-pocock-skills` | **Required.** Creates `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`, which every skill here reads. |
 | `to-spec` | **Required.** Publishes the spec (PRD) issue the pipeline consumes. Replaces `to-prd` (renamed in mattpocock/skills v1.1). |
-| `to-tickets` | **Required.** Breaks the spec into sub-issues with `Parent` / `Blocked by` ordering (native sub-issue and blocking links where the tracker has them). Replaces `to-issues` / `to-plan`. |
+| `to-tickets` | **Required outside GitHub**, where `/developer` does not split specs itself; on GitHub, for approving the cut by hand. Breaks the spec into sub-issues with `Parent` / `Blocked by` ordering (native sub-issue and blocking links where the tracker has them). Replaces `to-issues` / `to-plan`. |
 | `tdd` | Optional. `implement-issue` carries its own red-before-green loop; `tdd` is for when you build by hand. |
 | `grill-with-docs` | Recommended. The spec interview for repos with a codebase: a `/grilling` session that also writes `GLOSSARY.md` and ADRs — exactly the context docs `/developer`'s Step 0 publishes for its workers. Uses `grilling` + `domain-modeling`. |
 | `grilling` / `grill-me` | The interview primitive behind `grill-with-docs`; `grill-me` is the stateless variant for when there's no codebase yet. |
@@ -248,7 +253,8 @@ matching at the next update:
     "allow": [
       "Bash(bash <plugin-root>/skills/developer/scripts/cleanup-worktrees.sh:*)",
       "Bash(bash <plugin-root>/skills/developer/scripts/checks-gate.sh:*)",
-      "Bash(bash <plugin-root>/skills/developer/scripts/spec-plan.sh:*)"
+      "Bash(bash <plugin-root>/skills/developer/scripts/spec-plan.sh:*)",
+      "Bash(bash <plugin-root>/skills/developer/scripts/split-spec.sh:*)"
     ]
   }
 }
@@ -263,8 +269,9 @@ What each rule is for:
   that exact command and nothing wider.
 - **`Workflow`:** launches the orchestration without a prompt. It is
   required in headless (`-p`) runs.
-- **The scripts:** the read-only planning call, the CI gate before each
-  merge, and the wrap-up's worktree cleanup.
+- **The scripts:** the read-only planning call, the publishing of a split
+  spec's sub-issues, the CI gate before each merge, and the wrap-up's worktree
+  cleanup.
 
 In auto mode the classifier would deny the unattended merge and the fixer's
 push onto a PR's branch, even when they are on the allow list. The plugin's
@@ -301,7 +308,8 @@ finds them:
 ## Usage
 
 ```
-/developer <spec-issue>           # deliver every open sub-issue (repo defaults)
+/developer <spec-issue>           # deliver every open sub-issue (repo defaults),
+                                  # splitting the spec first if it has none
 /developer <spec-issue> --sequential --auto-merge
                                   # per-run overrides of the repo defaults
 /developer <issue>                # plain issue (no sub-issues) → deliver just it
@@ -312,7 +320,7 @@ finds them:
 ```
 
 The intended loop: write specs with `/grill-with-docs` (or `/wayfinder` when
-the plan is too big for one session) + `/to-spec` + `/to-tickets`, then hand
+the plan is too big for one session) + `/to-spec`, then hand
 each spec to `/developer` and go write the next one.
 
 The division of labour: Matt's skills **plan** (grilling → spec → tickets,
@@ -341,7 +349,8 @@ skills/
     workflow.js             # the orchestrator: dependency order, fix cycles, gate, merges
     LOCAL-HOST.md           # read only when the host/tracker is local
     WRAP-UP.md              # read once, when the workflow reports
-    scripts/                # spec-plan.sh, checks-gate.sh (GitHub), cleanup-worktrees.sh
+    SPLIT.md                # how a spec without sub-issues is cut
+    scripts/                # spec-plan.sh, split-spec.sh, checks-gate.sh (GitHub), cleanup-worktrees.sh
   implement-issue/          # issue → branch → TDD → checks → draft PR
   review-pr/                # diff review → inline review → verdict
   fix-pr/                   # address review threads → push → reply

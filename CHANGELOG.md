@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Changes staged on the `next` branch, published as a new version once ready.
 
+Add the `split-spec.sh` rule to your permissions (see the README).
+
+### Added
+- **`/developer` splits the spec itself.** On GitHub, a spec with no sub-issues
+  is cut into them before building, so `/to-tickets` is no longer a step. Nobody
+  approves the cut: a script checks its shape and a second agent checks it
+  against the spec before any issue is created. A small spec stays whole. Run
+  `/to-tickets` first if you want to approve it.
+
+### Changed
+- **A spec without sub-issues is no longer built as one ticket** by default.
+- **A half-published split is finished, never delivered** as if it were the
+  whole spec.
+
 ## [0.30.0] - 2027-01-01
 
 Re-run `/setup-developer-skills` in each repo to refresh its

@@ -599,6 +599,67 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
   ok(/check the issue you read is #2/.test(prompts.build), 'the build checks it read its own issue')
 }
 
+// ── splitting a spec with no sub-issues ────────────────────────────────
+{
+  const unsplit = (extra = {}) => ({ mode: 'split', split: { done: 0, total: 0 }, tickets: [t(1, extra)] })
+  const halfway = { mode: 'split', split: { done: 3, total: 7 }, tickets: [] }
+  // answers: first plan, split and check answers by round; the rest is the happy path.
+  const splitRun = (name, { first = unsplit(), split = {}, gaps = {}, publish, after } = {}, args) => run(name, {
+    tickets: [t(2), t(3)], args,
+    on: (l, p) => {
+      if (l === 'plan') return first
+      if (l === 'plan after split') return after || { mode: 'spec', integration: { exists: true }, tickets: [t(2), t(3)] }
+      if (/^split #1/.test(l)) return split[l] || { status: 'split' }
+      if (/^check split #1/.test(l)) return { gaps: gaps[l] || [] }
+      if (l === 'publish split #1') {
+        ok(/split-spec\.sh publish 1 \/r\/\.scratch\/developer-split-1\.json --agent-label "ready-for-agent" --human-label "ready-for-human"/.test(p), 'the publish command is complete')
+        return publish || { total: 2, created: 2, numbers: [2, 3] }
+      }
+      return undefined
+    },
+  })
+
+  {
+    const { result, st, spec, at } = await splitRun('split-then-deliver')
+    ok(at('split #1') < at('check split #1') && at('check split #1') < at('publish split #1') && at('publish split #1') < at('build #2'), 'split, check, publish, build')
+    ok(spec.outcome === 'merged' && result.split.total === 2, 'delivered, and the result says it was split')
+    ok(!st.n['build #1'], 'the spec itself is never built')
+  }
+  {
+    const { st, spec } = await splitRun('gaps-get-one-retry', { gaps: { 'check split #1': ['story 4 has no ticket'] } })
+    ok(st.n['split #1 (2)'] === 1 && st.n['publish split #1'] === 1 && spec.outcome === 'merged', 'the gaps go back to the splitter once')
+  }
+  {
+    const { result, st } = await splitRun('gaps-twice-stop', { gaps: { 'check split #1': ['a'], 'check split #1 (2)': ['story 4 has no ticket'] } })
+    ok(/story 4/.test(result.error) && !st.n['publish split #1'] && !st.n['build #2'], 'still gaps → nothing created, nothing built')
+  }
+  {
+    const { result, out, st } = await splitRun('small-spec-stays-whole', { split: { 'split #1': { status: 'single', complex: true } } })
+    ok(result.mode === 'single' && out[1].outcome === 'merged' && out[1].model === 'opus', 'built as one issue, at its own tier')
+    ok(!st.n['check split #1'] && !st.n['publish split #1'] && result.split === undefined, 'nothing published')
+  }
+  {
+    const { result, st } = await splitRun('spec-with-an-open-question', { split: { 'split #1': { status: 'blocked', reason: 'which currency?' } } })
+    ok(/which currency/.test(result.error) && st.spawned.length === 2, 'stops with the question')
+  }
+  {
+    const { st, spec } = await splitRun('finishes-a-half-published-split', { first: halfway })
+    ok(!st.n['split #1'] && st.n['publish split #1'] === 1 && spec.outcome === 'merged', 'publishes the rest from the saved breakdown, never cuts again')
+  }
+  {
+    const { result, st } = await splitRun('publish-fails', { publish: { error: 'created 1, then ticket 2 of 2 failed' } })
+    ok(/created 1/.test(result.error) && !st.n['build #2'] && !st.n['sweep'], 'a failed publish builds nothing')
+  }
+  {
+    const { result, st } = await splitRun('plan-still-sees-it-half-split', { after: halfway })
+    ok(!!result.error && !st.n['build #2'], 'nothing is built until the plan sees every sub-issue')
+  }
+  {
+    const { out, st } = await splitRun('labelled-spec-is-held', { first: unsplit({ labels: ['ready-for-human'] }) })
+    ok(out[1].outcome === 'blocked' && !st.n['split #1'], 'a spec waiting on the human is not split')
+  }
+}
+
 // ── merge-fix mode, plan errors ────────────────────────────────────────
 {
   const { result, st } = await run('merge-fix-mode', {

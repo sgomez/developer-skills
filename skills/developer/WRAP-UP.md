@@ -7,8 +7,10 @@ and its result object holds everything below:
 mergefix, wave, notes, left), `specPr` on a spec delivered on its integration
 branch (pr, branch, outcome, reason, cycles, mergefix, notes, left), `forHuman`
 (sub-issues held by the escalation label, each with the sub-issues it
-holds), `wrapUp` (the sweep's lines and whether the spec closed), or `error` when the
-plan refused to start.
+holds), `split` (total, numbers) when this run cut the spec itself, `wrapUp` (the
+sweep's lines and whether the spec closed), or `error` when the plan or the
+split stopped the run: nothing was built then. Notify
+`Spec #<spec> not started: <reason>`, give the error whole and stop here.
 
 On the integration branch a sub-issue's `integrated` outcome means its PR
 merged into `agent/developer/spec-<N>`, not into `main`; the sub-issue is
@@ -33,6 +35,9 @@ happened to the spec PR: `Spec #<spec>: <N> integrated, spec PR #<pr>
 <merged | ready to merge | escalated | left as draft>.`
 
 ## 2. Chat summary
+
+With `split`, start with one line: nobody approved the cut, so say how many
+sub-issues this run created.
 
 One table: sub-issue, model, PR, fix cycles, merge-fixes, wave (parallel
 mode), outcome. With a `specPr`, a last row for it: the spec PR, its fix

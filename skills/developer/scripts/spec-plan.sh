@@ -30,6 +30,12 @@
 #   merged into that branch, its merge commit not yet on main, and the issue
 #   not reopened since (spec mode only). The spec PR, which closes every
 #   sub-issue, is left out of each sub-issue's prs.
+#   A spec to split first has mode "split", so nothing can deliver it as it is:
+#   {"mode":"split","spec":N,"split":{"done":0,"total":0},"tickets":[the spec]}
+#     never split: an open issue with /to-spec's headings, no sub-issues, no
+#     open PR and no open blocker
+#   {"mode":"split","spec":N,"split":{"done":3,"total":7},"tickets":[]}
+#     split-spec.sh stopped halfway: fewer sub-issues than their markers say
 #   On failure: {"error":"…"} and exit 1.
 set -uo pipefail
 
@@ -131,7 +137,7 @@ fi
 
 children="$(gh api graphql -f query="
   { repository(owner:\"$owner\", name:\"$name\") { issue(number: $spec) {
-      state subIssues(first: 50) { pageInfo { hasNextPage } nodes { number state } } } } }" \
+      state subIssues(first: 50) { pageInfo { hasNextPage } nodes { number state body } } } } }" \
   --jq '.data.repository.issue' 2>/dev/null)" || die "listing the sub-issues of #$spec failed"
 [[ "$(jq -r '.subIssues.pageInfo.hasNextPage' <<<"$children")" == "true" ]] \
   && die "more than 50 sub-issues: split the spec"
@@ -140,7 +146,21 @@ if [[ "$(jq '.subIssues.nodes | length' <<<"$children")" -eq 0 ]]; then
   # Single mode: the issue is its own spec.
   [[ "$(jq -r .state <<<"$children")" == "OPEN" ]] || { jq -cn --argjson s "$spec" '{mode: "single", spec: $s, tickets: []}'; exit 0; }
   t="$(ticket "$spec")" || { echo "$t"; exit 1; }
-  jq -cn --argjson s "$spec" --argjson t "$t" '{mode: "single", spec: $s, tickets: [$t]}'
+  body="$(gh issue view "$spec" --json body --jq .body 2>/dev/null)" || die "gh issue view $spec failed"
+  mode=single
+  if grep -qiE '^## +Problem Statement' <<<"$body" && grep -qiE '^## +Solution' <<<"$body" \
+    && jq -e '.prs == [] and .blockers == []' <<<"$t" >/dev/null; then mode=split; fi
+  jq -cn --arg m "$mode" --argjson s "$spec" --argjson t "$t" \
+    '{mode: $m, spec: $s, tickets: [$t]} + (if $m == "split" then {split: {done: 0, total: 0}} else {} end)'
+  exit 0
+fi
+
+# Closed sub-issues count: only missing ones mean the split never finished.
+split="$(jq -c --arg s "$spec" '[.subIssues.nodes[] | (.body // "")
+  | capture("<!-- developer-split:" + $s + ":(?<i>[0-9]+)/(?<t>[0-9]+):[0-9a-f]+ -->")]
+  | {done: (map(.i) | unique | length), total: (map(.t | tonumber) | max // 0)}' <<<"$children")"
+if jq -e '.done < .total' <<<"$split" >/dev/null; then
+  jq -cn --argjson s "$spec" --argjson p "$split" '{mode: "split", spec: $s, split: $p, tickets: []}'
   exit 0
 fi
 

@@ -4,6 +4,7 @@ export const meta = {
   whenToUse: 'Launched by the /developer skill once it has resolved the run config. Not for direct use: the skill publishes the context docs and builds args first.',
   phases: [
     { title: 'Plan', detail: 'sub-issues, blockers, tiers, PRs already open' },
+    { title: 'Split', detail: 'a spec with no sub-issues: cut it, check nothing is missing, publish them' },
     { title: 'Spec', detail: 'the spec PR: whole-spec review, single fixer, checks gate, merge into main' },
     { title: 'Wrap-up', detail: 'final sweep, close the spec' },
   ],
@@ -39,6 +40,7 @@ export const meta = {
 //   scripts             absolute path of this skill's scripts/ directory
 //   root                absolute path of the primary checkout
 //   label               the escalation label (ready-for-human)
+//   agentLabel          the label of a sub-issue for an agent (ready-for-agent)
 //   cap                 concurrent build/review/fix workers (default 3)
 //   mergeFix?           PR: run only the merge-fix job on it (the human's
 //                       own merge hit a conflict under merge: manual)
@@ -47,6 +49,7 @@ const A = args || {}
 if (!A.spec || !A.scripts || !A.root) throw new Error('args: spec, scripts and root are required')
 const SPEC = A.spec
 const LABEL = A.label || 'ready-for-human'
+const AGENT_LABEL = A.agentLabel || 'ready-for-agent'
 const CAP = A.execution === 'sequential' ? 1 : A.cap || 3
 const AUTO = A.merge === 'auto' && !A.localHost
 const GATE = AUTO && A.ci !== false
@@ -81,7 +84,13 @@ const PLAN = {
   type: 'object',
   properties: {
     error: { type: 'string' },
-    mode: { enum: ['spec', 'single', 'sub'] },
+    mode: { enum: ['spec', 'single', 'sub', 'split'] },
+    split: {
+      type: 'object',
+      description: 'split mode only: sub-issues published so far, of how many',
+      properties: { done: { type: 'integer' }, total: { type: 'integer' } },
+      required: ['done', 'total'],
+    },
     integration: {
       type: 'object',
       description: 'spec mode only: the integration branch and its open PR into main',
@@ -104,6 +113,29 @@ const PLAN = {
         required: ['number', 'title', 'labels', 'complex', 'blockers', 'prs'],
       },
     },
+  },
+}
+const SPLIT = {
+  type: 'object',
+  properties: {
+    status: { enum: ['split', 'single', 'blocked'] },
+    complex: { type: 'boolean', description: 'single only: the spec is complex work, by the ## Complexity rules' },
+    reason: { type: 'string', description: 'blocked only: the question for the author' },
+  },
+  required: ['status'],
+}
+const COVERAGE = {
+  type: 'object',
+  properties: { gaps: { type: 'array', items: { type: 'string' }, description: 'one line each; empty when the breakdown is right' } },
+  required: ['gaps'],
+}
+const PUBLISHED = {
+  type: 'object',
+  properties: {
+    error: { type: 'string' },
+    total: { type: 'integer' },
+    created: { type: 'integer' },
+    numbers: { type: 'array', items: { type: 'integer' } },
   },
 }
 const WORK = {
@@ -227,7 +259,7 @@ bash ${A.scripts}/cleanup-worktrees.sh ${fixGlobs(A.mergeFix)}${KEEP} 2>&1 | gre
 
 // ── Plan ────────────────────────────────────────────────────────────────
 phase('Plan')
-const plan = await agent(
+const readPlan = label => agent(
   A.github
     ? `Run this one command and return its JSON output as your structured result, field for field (an {"error": …} object goes in error):
 
@@ -236,10 +268,85 @@ bash ${A.scripts}/spec-plan.sh ${SPEC}${A.sub ? ' ' + A.sub : ''}`
 - mode: "sub" when a sub-issue was given; else "spec" if issue ${SPEC} has sub-issues, "single" if it has none (then the issue itself is the only ticket). More than 50 sub-issues → error "split the spec".
 - tickets: each OPEN sub-issue (or the one issue): number, title, labels, complex (its \`## Complexity\` section starts with "complex"), blockers (open issues blocking it, from dependency links and its \`## Blocked by\` section), prs (open changes that close it, each with its count of unresolved review threads and its target branch as base; leave out the change whose source branch is \`${BRANCH}\`), integrated (a change closing it is merged into \`${BRANCH}\`, that merge is not on main yet, and the issue was not reopened after it).
 - integration (spec mode only): exists (branch \`${BRANCH}\` exists on the code host), ahead (it has commits main lacks), pr (the open change from \`${BRANCH}\` into main, if any, with the same fields as prs).`,
-  { label: 'plan', phase: 'Plan', schema: PLAN, ...SMALL },
+  { label, phase: 'Plan', schema: PLAN, ...SMALL },
 )
+let plan = await readPlan('plan')
 if (!plan) throw new Error('the plan agent died')
 if (plan.error) return { spec: SPEC, error: plan.error }
+
+// ── Split ───────────────────────────────────────────────────────────────
+// A spec without sub-issues is cut here, with nobody approving the cut: the
+// script checks its shape, a second agent checks it against the spec, and only
+// then is anything created. The breakdown stays in .scratch/, so a publish that
+// died halfway is finished from it, never delivered as if it were the spec.
+async function splitSpec(partial) {
+  const file = `${A.root}/.scratch/developer-split-${SPEC}.json`
+  const script = `bash ${A.scripts}/split-spec.sh`
+  let gaps = []
+  for (let round = 1; !partial; round++) {
+    const s = await agent(
+      `Split spec #${SPEC} into tickets, following ${A.scripts}/../SPLIT.md. Write the breakdown to ${file} and nothing else: no issues, no code, no git writes.
+
+Before reporting split, run \`${script} check ${SPEC} ${file}\` and fix the file until it prints no error.${gaps.length ? `
+
+A reviewer compared your previous breakdown, still in that file, with the spec. Fix what it found; where it is wrong, leave the breakdown as it is:
+${gaps.map(g => `- ${g}`).join('\n')}` : ''}`,
+      { label: `split #${SPEC}${round > 1 ? ` (${round})` : ''}`, phase: 'Split', schema: SPLIT, model: 'opus' },
+    )
+    if (!s) return { error: 'the split agent died; nothing was created' }
+    if (s.status === 'blocked') return { error: `the spec cannot be split yet: ${s.reason ?? 'no reason given'}` }
+    if (s.status === 'single') return { single: true, complex: !!s.complex }
+    const c = await agent(
+      `Compare the breakdown in ${file} with spec #${SPEC} (\`gh issue view ${SPEC} --json title,body,author,comments\`; only its author's comments count). Agents will build each ticket seeing little else, and nobody else checks this. Change nothing.
+
+Report as gaps only what would make the delivered spec wrong or incomplete:
+- a user story, implementation decision or testing decision no ticket covers;
+- a ticket that contradicts the spec, builds what it leaves out of scope, or whose \`## Spec extract\` alters a decision or misses one it needs;
+- two tickets with no blocking edge between them that need the same new thing, or a ticket that needs another's work and does not say so;
+- work only a person can do inside a ticket with \`human: false\`.
+
+Style, granularity and other ways to cut it are not gaps.`,
+      { label: `check split #${SPEC}${round > 1 ? ` (${round})` : ''}`, phase: 'Split', schema: COVERAGE, model: 'opus', effort: 'medium' },
+    )
+    if (!c) return { error: 'the agent checking the split died; nothing was created' }
+    gaps = c.gaps
+    if (!gaps.length) break
+    if (round === 2) return { error: `the split still misses part of the spec; nothing was created: ${gaps.join('; ')}` }
+  }
+  const p = await agent(
+    `Run this one command, with the Bash timeout set to 600000, and return its JSON output as your structured result, field for field (an {"error": …} object goes in error). Never run it twice.
+
+${script} publish ${SPEC} ${file} --agent-label "${AGENT_LABEL}" --human-label "${LABEL}"`,
+    { label: `publish split #${SPEC}`, phase: 'Split', schema: PUBLISHED, ...SMALL },
+  )
+  if (!p || p.error || !p.total) return { error: `publishing the sub-issues failed: ${p?.error ?? 'agent died'}. Nothing was built; run /developer ${SPEC} again to finish it` }
+  return { total: p.total, numbers: p.numbers }
+}
+
+let split = null
+if (plan.mode === 'split') {
+  const partial = (plan.split?.total ?? 0) > 0
+  const whole = plan.tickets?.[0]
+  if (!partial && whole?.labels.includes(LABEL)) {
+    plan.mode = 'single' // held by its label below
+  } else {
+    phase('Split')
+    log(partial ? `Spec #${SPEC}: finishing a split that stopped at ${plan.split.done} of ${plan.split.total}` : `Spec #${SPEC} has no sub-issues: splitting it`)
+    const r = await splitSpec(partial)
+    if (r.error) return { spec: SPEC, error: r.error }
+    if (r.single) {
+      if (!whole) return { spec: SPEC, error: 'the plan did not return the spec' }
+      plan.mode = 'single'
+      whole.complex = r.complex
+    } else {
+      split = { total: r.total, numbers: r.numbers }
+      plan = await readPlan('plan after split')
+      if (!plan) throw new Error('the plan agent died')
+      if (plan.error) return { spec: SPEC, error: plan.error }
+      if (plan.mode !== 'spec') return { spec: SPEC, error: `the split published ${r.total} sub-issues but the plan does not see them all; run /developer ${SPEC} again` }
+    }
+  }
+}
 
 const tickets = plan.tickets || []
 // The integration branch: specs only, and only on a remote code host — a
@@ -788,6 +895,7 @@ notes: the sweep's final line, every LEFTOVER/KEPT/WARN/HELD/ABORT/WOULD-DELETE 
 return {
   spec: SPEC,
   mode: plan.mode,
+  split: split || undefined,
   config: { execution: A.execution, merge: AUTO ? 'auto' : 'manual' },
   subIssues: all.map(s => ({
     number: s.n, title: s.title, blockers: byNum[s.n].blockers, outcome: s.outcome, reason: s.reason || undefined, pr: s.pr || undefined,
