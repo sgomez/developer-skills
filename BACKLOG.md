@@ -243,3 +243,19 @@ is context it cannot spare.
 **What blocks it.** Volume: with the runs there are today, any rate is an
 anecdote. The stronger half — an eval set built from changes that were later
 reverted — needs revert tracking, which does not exist.
+
+## Shared exploration for a spec's builds
+
+**Problem.** Every build explores the codebase on its own, so a spec's
+sub-issues pay several times for reading the same files. Builds are about half
+of a run's cost (1.36 M of 2.81 M weighted tokens in the last #964 lab).
+
+**Direction.** What `/implement-spec` does as an optional step: one agent
+explores what the sub-issues need before the first build and saves its notes
+outside the repo, where every builder can read them. The notes can also fix
+the names of whatever several sub-issues share.
+
+**What blocks it.** Nobody has measured how much of a build is exploration, or
+how much of it overlaps between sub-issues. Notes also go stale as sub-issues
+integrate, and a builder that does not trust them explores anyway and pays
+twice. Measure it on a real spec, with and without, before making it fixed.
