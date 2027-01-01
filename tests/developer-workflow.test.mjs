@@ -214,7 +214,7 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
       return undefined
     },
   })
-  ok(st.n['fix #900 (1)'] === 1 && !st.n['re-review #900 (1)'], 'CLEAN with [fix] findings → one fixer, no re-review')
+  ok(st.n['fix #900 (1)'] === 1 && st.n['re-review #900 (1)'] === 1, 'merge: auto, CLEAN with [fix] findings → a fixer and a re-review')
   ok(spec.outcome === 'merged' && st.n['gate #900'] === 1, 'then the gate and the merge')
 }
 {
@@ -227,17 +227,48 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
     },
   })
   ok(spec.outcome === 'merged' && !st.n['escalate #1'], 'a stuck fixer for [fix] findings does not stop the merge')
+  ok(/1 \[fix\].*denied/.test(spec.left?.join()), 'and they are reported as left')
 }
 {
   const { st } = await run('spec-review-clean-no-fixes', { tickets: [t(2)] })
   ok(!st.n['fix #900 (1)'], 'CLEAN with no [fix] findings → no fixer')
 }
 {
-  const { st } = await run('sub-issue-fix-findings-ignored', {
+  const { st } = await run('single-issue-fix-findings', {
     tickets: [t(2)], mode: 'single',
     on: l => (l === 'review #102' ? { verdict: 'CLEAN', fixes: 3 } : undefined),
   })
-  ok(st.n['review #102'] === 1 && !st.n['fix #102 (1)'], 'outside the spec PR, [fix] findings stay on the PR')
+  ok(st.n['fix #102 (1)'] === 1 && st.n['re-review #102 (1)'] === 1, 'a single issue gets its [fix] findings fixed too')
+}
+{
+  const { out, st } = await run('manual-fix-findings', {
+    tickets: [t(2)], mode: 'single', args: { merge: 'manual' },
+    on: l => (l === 'review #102' ? { verdict: 'CLEAN', fixes: 3, notes: ['a.js:1 old bug'] } : l === 'fix #102 (1)' ? { status: 'pr', pr: 102, declined: ['b.js:2 wrong'] } : undefined),
+  })
+  ok(st.n['fix #102 (1)'] === 1 && !st.n['re-review #102 (1)'], 'merge: manual → fixed, the human is the second look')
+  ok(out[2].outcome === 'ready-to-merge' && out[2].left?.join() === 'a.js:1 old bug,b.js:2 wrong', 'notes and declined findings reach the report')
+}
+{
+  const { out, st } = await run('fix-findings-never-converge', {
+    tickets: [t(2)], mode: 'single',
+    on: l => (/^(re-)?review /.test(l) ? { verdict: 'CLEAN', fixes: 1 } : undefined),
+  })
+  ok(st.spawned.filter(l => l.startsWith('fix')).length === 3 && out[2].outcome === 'merged', 'three cycles at most, then it merges')
+  ok(/not done after 3/.test(out[2].left?.join()), 'and says what is left')
+}
+{
+  const { out } = await run('fix-of-a-clean-review-breaks-something', {
+    tickets: [t(2)], mode: 'single',
+    on: l => (l === 'review #102' ? { verdict: 'CLEAN', fixes: 1 } : l.startsWith('re-review') ? { verdict: 'NEEDS_FIXES' } : undefined),
+  })
+  ok(out[2].outcome === 'escalated', 'a blocker the fix introduced never merges')
+}
+{
+  const { out, st } = await run('every-fix-finding-declined', {
+    tickets: [t(2)], mode: 'single',
+    on: l => (l === 'review #102' ? { verdict: 'CLEAN', fixes: 1 } : l.startsWith('re-review') ? { verdict: 'blocked', noNewCommits: true } : undefined),
+  })
+  ok(out[2].outcome === 'merged' && !st.n['fix #102 (2)'], 'nothing pushed → still clean')
 }
 {
   const { st, spec } = await run('spec-pr-resumed', {
@@ -555,7 +586,7 @@ const t = (number, extra = {}) => ({ number, title: `Ticket ${number}`, labels: 
       return undefined
     },
   })
-  ok(st.n['fix #900 (2)'] === 1 && !st.n['re-review #900 (2)'], "the clean re-review's [fix] findings get one fixer")
+  ok(st.n['fix #900 (2)'] === 1 && st.n['re-review #900 (2)'] === 1, "the clean re-review's [fix] findings get one fixer")
   ok(at('fix #900 (2)') < at('merge #900') && spec.outcome === 'merged', 'before the merge')
 }
 {

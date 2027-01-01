@@ -114,6 +114,7 @@ const WORK = {
     url: { type: 'string' },
     reason: { type: 'string' },
     held: { type: 'boolean', description: 'blocked because git says the branch is already used by another worktree' },
+    declined: { type: 'array', items: { type: 'string' }, description: 'fix job: each [fix] finding left undone, one line: file:line, the finding, why' },
     empty: { type: 'boolean', description: 'merge-fix: blocked because, merged with the base, the PR has no diff of its own left' },
   },
   required: ['status'],
@@ -123,11 +124,12 @@ const REVIEW = {
   properties: {
     verdict: { enum: ['CLEAN', 'NEEDS_FIXES', 'blocked'] },
     fixes: { type: 'integer', description: 'how many findings the review labelled [fix]' },
+    notes: { type: 'array', items: { type: 'string' }, description: 'each [note] finding, one line: file:line, what it is, what happens if nobody acts. On a re-review, only the new ones' },
     reason: { type: 'string' },
     noNewCommits: { type: 'boolean', description: 'blocked because nothing landed since the last review' },
     held: { type: 'boolean', description: 'blocked because git says the branch is already used by another worktree' },
   },
-  required: ['verdict'],
+  required: ['verdict', 'fixes', 'notes'],
 }
 const GATE_RESULT = {
   type: 'object',
@@ -324,7 +326,11 @@ const SPEC_PR_NOTE = `\n\nThis PR delivers spec #${SPEC} whole: its sub-issues w
 
 Sub-issues that share a mechanism (a hook, a component, a listener, a store) were each checked alone, if at all. Check the combinations: the cases where two of them are active at once, one inside or on top of the other. Confirm each one with a throwaway test you write and run in your worktree, then delete — never commit or push it — and report every combination that misbehaves as [blocking]. Only code resolves a finding: a sub-issue reopened, a \`Closes\` line dropped or a PR body that now promises less leaves it [blocking]. On a re-review, do the same for whatever the fix changed in a shared mechanism: a fix there can break a combination that worked before.`
 
-async function review(s, rereview) {
+// What no fixer did ([note] findings, [fix] ones declined or out of cycles)
+// goes to the human in the report: nothing the review found is dropped.
+const leave = (s, items) => { if (items?.length) s.left = [...(s.left || []), ...items] }
+
+async function review(s, rereview, minor) {
   for (let attempt = 0; ; attempt++) {
     const r = await work(
       (rereview
@@ -336,8 +342,9 @@ async function review(s, rereview) {
         agentType: 'developer-skills:diff-reviewer',
         isolation: 'worktree',
         schema: REVIEW,
-        // The spec PR's review is the spec's only one: it stays on Opus.
-        ...(s.isSpec ? { model: 'opus' } : rereview ? { model: 'sonnet' } : {}),
+        // The spec PR's review is the spec's only one: it stays on Opus,
+        // but for a look at what the fix of a clean review changed.
+        ...(s.isSpec && !minor ? { model: 'opus' } : rereview ? { model: 'sonnet' } : {}),
       },
     )
     await localCleanup(s)
@@ -347,17 +354,23 @@ async function review(s, rereview) {
       })
       continue
     }
+    leave(s, r?.notes)
     return r || { verdict: 'blocked', reason: 'reviewer died' }
   }
 }
 
-// Fix cycles until the re-review says CLEAN. Returns null when clean, or the
-// escalation reason. `ci` is a failing job URL when the cycle comes from the
-// checks gate rather than a review. `once` runs a single fix with no
-// re-review: a CLEAN review's [fix] findings do not block, so nothing waits
-// on a verdict about them.
-async function fixUntilClean(s, ci, once) {
+// Fix cycles until a review comes back with nothing to fix. Returns null when
+// clean, or the escalation reason. `ci` is a failing job URL when the cycle
+// comes from the checks gate rather than a review. `minor` is the count of
+// [fix] findings when the last review was CLEAN: they get their fixer too,
+// but never escalate, and what it changed is re-reviewed only when nobody
+// else will look before the merge (merge: auto).
+async function fixUntilClean(s, ci, minor = 0) {
   for (;;) {
+    if (minor && s.cycles >= MAX_FIX_CYCLES) {
+      leave(s, [`${minor} [fix] finding(s) not done after ${MAX_FIX_CYCLES} fix cycles: see the last review on PR #${s.pr}`])
+      return null
+    }
     if (s.cycles >= MAX_FIX_CYCLES) return `not clean after ${MAX_FIX_CYCLES} fix cycles`
     s.cycles++
     const extra = ci ? `\n\nThe PR's CI is red: ${ci}. Fix the failing checks too; there may be no review threads at all.` : ''
@@ -365,10 +378,10 @@ async function fixUntilClean(s, ci, once) {
     let f
     for (let attempt = 0; ; attempt++) {
       f = await work(
-        `FIX job. PR #${s.pr}. Run the fix-pr skill to address the review's [blocking] and [fix] findings — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Your local branch is \`${FIX_BRANCH(s.pr)}\` (\`-r2\`, \`-r3\`… when it is held), not \`fix/pr-${s.pr}\`. Pushing the fixes and replying to the review threads are part of your delegated task. A [blocking] finding is fixed in code or not at all: never narrow the PR to make it go away — no dropping \`Closes\` lines, reopening issues or rewriting the body to promise less. One that is beyond a fix (a sub-issue not built, a feature missing) → report status blocked naming it.${extra} ${SCRATCH} ${STRUCTURED}`,
+        `FIX job. PR #${s.pr}. Run the fix-pr skill to address the review's [blocking] and [fix] findings — its step 1 plus the repo's \`docs/agents/code-host.md\` give the exact checkout procedure for your worktree; follow them, not memory. Your local branch is \`${FIX_BRANCH(s.pr)}\` (\`-r2\`, \`-r3\`… when it is held), not \`fix/pr-${s.pr}\`. Pushing the fixes and replying to the review threads are part of your delegated task. A [blocking] finding is fixed in code or not at all: never narrow the PR to make it go away — no dropping \`Closes\` lines, reopening issues or rewriting the body to promise less. A [fix] finding is work too: do it, or reply on its thread why not and list it in declined. A [blocking] one that is beyond a fix (a sub-issue not built, a feature missing) → report status blocked naming it.${extra} ${SCRATCH} ${STRUCTURED}`,
         {
           label: `fix #${s.pr} (${s.cycles})`, phase: s.phase, agentType: 'developer-skills:code-author',
-          model: s.cycles === 1 ? s.tier : 'opus', isolation: 'worktree', schema: WORK,
+          model: minor || s.cycles === 1 ? s.tier : 'opus', isolation: 'worktree', schema: WORK,
         },
       )
       await localCleanup(s)
@@ -380,17 +393,32 @@ async function fixUntilClean(s, ci, once) {
       }
       break
     }
-    if (!f || f.status !== 'pr') return `fix cycle ${s.cycles} blocked: ${f?.reason ?? 'worker died'}`
-    if (once) return null
+    leave(s, f?.declined)
+    if (!f || f.status !== 'pr') {
+      const why = `fix cycle ${s.cycles} blocked: ${f?.reason ?? 'worker died'}`
+      if (!minor) return why
+      leave(s, [`${minor} [fix] finding(s) not done on PR #${s.pr} (${why})`])
+      return null
+    }
+    if (minor && !AUTO) return null
     // A sub-issue on the integration branch has no review of its own: the
     // fix answers threads an earlier run left, and the spec PR's review is
     // the verdict.
     if (s.into === BRANCH) return null
-    const r = await review(s, true)
-    if (r.verdict === 'CLEAN') { s.verdict = 'CLEAN'; s.pendingFixes = r.fixes || 0; return null }
+    const r = await review(s, true, minor > 0)
+    if (r.verdict === 'CLEAN') {
+      s.verdict = 'CLEAN'
+      minor = r.fixes || 0
+      if (minor) continue
+      return null
+    }
+    // A fixer that declined every [fix] finding pushes nothing.
+    if (minor && r.noNewCommits) return null
     // No new commits since the last review: the findings stand, which is
     // this cycle's NEEDS_FIXES.
     if (r.verdict === 'blocked' && !r.noNewCommits) return `re-review blocked: ${r.reason ?? ''}`
+    minor = 0
+    s.verdict = 'NEEDS_FIXES'
   }
 }
 
@@ -622,6 +650,8 @@ Whatever deserves a record goes in the PR body. Report only a PR number you have
       if (why) return escalate(s, why)
     } else {
       s.verdict = 'CLEAN'
+      const why = r.fixes ? await fixUntilClean(s, null, r.fixes) : null
+      if (why) return escalate(s, why)
     }
   }
 
@@ -720,13 +750,9 @@ Use the title as printed, with any double quote replaced by a single one. Report
           spec.verdict = 'NEEDS_FIXES'
           const why = await fixUntilClean(spec, null)
           if (why) return escalate(spec, why)
-        } else spec.pendingFixes = r.fixes || 0
-        if (spec.pendingFixes > 0) {
-          // Nothing blocks, but the last review asked for changes: one
-          // fixer does them, and the checks gate judges the result. A fixer
-          // that gets nowhere leaves them on the PR — they never blocked.
-          const why = await fixUntilClean(spec, null, true)
-          if (why) log(`spec PR #${spec.pr}: [fix] findings left on the PR (${why})`)
+        } else if (r.fixes) {
+          const why = await fixUntilClean(spec, null, r.fixes)
+          if (why) return escalate(spec, why)
         }
         spec.verdict = 'CLEAN'
       }
@@ -765,11 +791,11 @@ return {
   config: { execution: A.execution, merge: AUTO ? 'auto' : 'manual' },
   subIssues: all.map(s => ({
     number: s.n, title: s.title, blockers: byNum[s.n].blockers, outcome: s.outcome, reason: s.reason || undefined, pr: s.pr || undefined,
-    model: s.tier, cycles: s.cycles, mergefix: s.mergefix, wave: s.wave, notes: s.notes || undefined,
+    model: s.tier, cycles: s.cycles, mergefix: s.mergefix, wave: s.wave, notes: s.notes || undefined, left: s.left,
   })),
   specPr: spec ? {
     pr: spec.pr || undefined, branch: BRANCH, outcome: spec.outcome, reason: spec.reason || undefined,
-    cycles: spec.cycles, mergefix: spec.mergefix, notes: spec.notes || undefined,
+    cycles: spec.cycles, mergefix: spec.mergefix, notes: spec.notes || undefined, left: spec.left,
   } : undefined,
   forHuman: forHuman.length ? forHuman : undefined,
   wrapUp: sweep?.notes ?? 'sweep agent died',

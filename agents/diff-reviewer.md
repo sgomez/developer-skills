@@ -102,8 +102,11 @@ The review-pr skill labels every finding `[blocking]`, `[fix]` or `[note]`.
   the issue never asked for), failing checks, missing acceptance criteria,
   security problems.
 - **CLEAN** — no `[blocking]` finding. `[fix]` findings do not flip the
-  verdict, but count them: the orchestrator may send a fixer for them. If it
+  verdict, but count them: the orchestrator sends a fixer for them. If it
   wouldn't stop you merging, it's CLEAN.
+
+Nobody fixes a `[note]`: the orchestrator hands it to the human. Report every
+one in the structured output's `notes`.
 
 ## Output (required)
 

@@ -4,8 +4,8 @@ Read this file when the workflow's completion notification arrives. The
 workflow already did the wrap-up work — final sweep, closing the spec —
 and its result object holds everything below:
 `subIssues` (number, title, blockers, outcome, reason, pr, model, cycles,
-mergefix, wave, notes), `specPr` on a spec delivered on its integration
-branch (pr, branch, outcome, reason, cycles, mergefix, notes), `forHuman`
+mergefix, wave, notes, left), `specPr` on a spec delivered on its integration
+branch (pr, branch, outcome, reason, cycles, mergefix, notes, left), `forHuman`
 (sub-issues held by the escalation label, each with the sub-issues it
 holds), `wrapUp` (the sweep's lines and whether the spec closed), or `error` when the
 plan refused to start.
@@ -50,6 +50,12 @@ List escalated sub-issues with reasons, and say how to put one back in play:
 **remove its escalation label and re-run `/developer <spec>`** — the re-run
 resumes whatever change it already has instead of building a second one.
 Sub-issues the run never started (`blocked`) are listed with their blocker.
+
+With any `left` (on a sub-issue or `specPr`), a **Found and not fixed** list:
+every item, with its PR, none dropped or summarised away. These are the
+review's findings no fixer did. Put first the ones that lose data, break
+behaviour or affect security, and ask which should become issues; create only
+those the user picks.
 
 With `forHuman`, a **Waiting on you** list: each sub-issue, and what it holds.
 Say how its work lands: a PR into `agent/developer/spec-<N>` that says

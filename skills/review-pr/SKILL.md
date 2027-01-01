@@ -161,7 +161,8 @@ operation, and for each one decide whether the new commits actually address it
 — a reply that says "fixed" is a claim, the diff is the evidence. A finding
 still standing is a finding again: repeat it (a reply on its thread, not a new
 inline comment) with its label unchanged — a standing `[blocking]` blocks, a
-standing `[fix]` does not. This is what pays for not re-reading the rest of
+standing `[fix]` does not. A `[fix]` the fixer declined with a sound reason is
+settled: do not repeat it, the human sees it in the report. This is what pays for not re-reading the rest of
 the change: nothing merges without every previous `[blocking]` finding
 answered in code.
 
@@ -194,7 +195,8 @@ Then review the scope diff. Check for:
   repeated switches, shotgun surgery, divergent change, speculative
   generality, message chains, middle man, refused bequest. Each is a
   judgement call — label it as one ("possible Feature Envy"), and skip
-  anything a documented repo standard endorses or tooling already enforces
+  anything a documented repo standard endorses or tooling already enforces.
+  One the change introduces is `[fix]`
 - **Checks** — see below; failures are always blocking
 
 #### Checks — let CI answer where it can
@@ -263,16 +265,17 @@ whatever language the review is in:
 - **`[blocking]`** — stops the merge: bugs, spec violations (missing or wrong
   requirements, scope creep), failing checks, missing acceptance criteria,
   security, a test that is the only one of a criterion and cannot fail.
-- **`[fix]`** — does not stop the merge, but the change should not stay this
-  way and the fixer will do it: duplication of a mechanism the change
-  already has, a weak test that does not test what it names, dead code the
-  change leaves behind. Say what to do, so the fix needs no interpretation.
-- **`[note]`** — nobody acts on it: style preferences, questions,
-  nice-to-haves, refactoring smells, anything harmless.
+- **`[fix]`** — everything else this change can put right. It does not stop
+  the merge, but the fixer does it: duplication, a weak test, dead code, a
+  smell, a misleading name. Say what to do, so the fix needs no
+  interpretation.
+- **`[note]`** — only what this change cannot put right: a pre-existing bug,
+  a decision that is the owner's, work outside the spec. Say what happens if
+  nobody acts: it goes to the human, who decides from that line.
 
-Only `[blocking]` findings block. When unsure between `[fix]` and `[note]`,
-ask whether you would want it changed before this lands; if you would not
-mind either way, it is a note.
+Only `[blocking]` findings block. Unsure between `[fix]` and `[note]` →
+`[fix]`: a note is never fixed. A preference with no consequence you can name
+is not a finding: leave it out.
 
 **Report the class, not the line.** When a finding is one instance of a
 pattern (a missing `await`, an unescaped input, the same off-by-one), search
@@ -344,8 +347,8 @@ gh pr ready <PR>
 - Never wait on a pipeline that is still running — report on the diff, name the
   pending checks, and let the merge gate settle them
 - Unattended: never ask the user anything; when unsure whether a finding
-  blocks, ask "would this stop me merging?" — if not, it is `[fix]` or
-  `[note]`
+  blocks, ask "would this stop me merging?" — if not, it is `[fix]`; `[note]`
+  is only for what this change cannot put right
 - One finding per pattern, listing every location in the scope diff
 - A bug in lines the change does not touch is `[note] pre-existing`, unless
   the change makes it newly reachable

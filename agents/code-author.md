@@ -86,6 +86,8 @@ The prompt gives you one of these jobs:
 
 1. Run the `fix-pr` skill with the given PR number as argument.
 2. Let it read unresolved threads, implement fixes, push, and reply.
+3. Report every `[fix]` finding you left undone in the structured output's
+   `declined`, with the reason.
 
 ## Never end a turn waiting
 

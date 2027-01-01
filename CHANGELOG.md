@@ -23,6 +23,16 @@ Re-run `/setup-developer-skills` in each repo to refresh its
 - **Sub-issues that share a new mechanism get a blocking edge** in the
   issue-authoring rules, so parallel builds stop inventing one version each.
 
+### Changed
+- **Nothing the review finds is dropped.** Every finding the change can put
+  right is now `[fix]`, smells included, and always gets a fixer, on a single
+  issue's PR too (until now only on a spec's). `[note]` is only for what the
+  PR cannot fix: a pre-existing bug, a decision of yours. Notes, and any
+  `[fix]` the fixer declined or did not reach, are listed in the final
+  report, which asks which ones to open as issues. With `merge: auto` what
+  the fixer changed is always re-reviewed; with `merge: manual`, only when
+  something was blocking.
+
 ### Fixed
 - **Glossaries reach the workers again.** mattpocock/skills 1.3 renamed
   `CONTEXT.md` to `GLOSSARY.md`, and `/developer` only published the old name.

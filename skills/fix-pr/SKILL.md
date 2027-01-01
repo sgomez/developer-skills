@@ -139,7 +139,9 @@ run the project's checks once after the fix, in step 3.
 - Address every unresolved comment, except those labelled `[note]`: a review
   by review-pr labels each finding, and `[blocking]` and `[fix]` are both
   work for you. A `[fix]` the summary lists without an inline thread is work
-  too. Leave `[note]` findings alone unless the task prompt asks for them
+  too. Leave one undone only when it is wrong or would take the change beyond
+  its issue, and say why in its thread. `[note]` findings are the human's:
+  leave them alone unless the task prompt asks for them
 - Keep changes minimal — only what feedback requests
 - A finding that names several locations is fixed at all of them; grep the
   files you touch for further instances of the same pattern
