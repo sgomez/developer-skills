@@ -99,13 +99,15 @@ The review-pr skill labels every finding `[blocking]`, `[fix]` or `[note]`.
 
 - **NEEDS_FIXES** — at least one `[blocking]` finding: correctness bugs,
   spec violations (requirements missing, implemented wrong, or scope creep
-  the issue never asked for), failing checks, missing acceptance criteria,
+  the issue never asked for, a pre-existing bug that stops a user story from
+  working), failing checks, missing acceptance criteria,
   security problems.
 - **CLEAN** — no `[blocking]` finding. `[fix]` findings do not flip the
   verdict, but count them: the orchestrator sends a fixer for them. If it
   wouldn't stop you merging, it's CLEAN.
 
-Nobody fixes a `[note]`: the orchestrator hands it to the human. Report every
+Nobody fixes a `[note]`: the orchestrator hands it to the human, so it is never
+something the spec needs. Report every
 one in the structured output's `notes`.
 
 ## Output (required)

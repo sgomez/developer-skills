@@ -44,8 +44,9 @@ build → review → fix → merge — and pings you when it's done.
 - **One integration branch, one whole-spec review** — sub-issues are built
   from the tip of `agent/developer/spec-<N>` and merged into it with no review of
   their own; the spec PR into `main` is reviewed once, whole, and fixed by a
-  single worker, blocking or not. What it could not do (a pre-existing bug, a
-  decision that is yours) is listed in the final report. Reviewed one PR at a time, sub-issues each grow their own
+  single worker, blocking or not. A bug that stops what the spec asks for is fixed
+  there, even if it was in the code before; only an unrelated one is left for
+  the final report. Reviewed one PR at a time, sub-issues each grow their own
   copy of a shared helper and nobody sees how their screens interact. A
   single issue gets its own PR and its own review.
 - **Parallel by default, sequential on demand** — up to three build and fix

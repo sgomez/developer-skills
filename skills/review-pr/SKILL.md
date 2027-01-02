@@ -164,13 +164,16 @@ inline comment) with its label unchanged — a standing `[blocking]` blocks, a
 standing `[fix]` does not. A `[fix]` the fixer declined with a sound reason is
 settled: do not repeat it, the human sees it in the report. This is what pays for not re-reading the rest of
 the change: nothing merges without every previous `[blocking]` finding
-answered in code.
+answered in code. Findings that review's summary lists without a thread count
+the same.
 
 Then review the scope diff. Check for:
 - **Correctness bugs** — logic errors, off-by-ones, null/undefined, wrong types
 - **Spec fidelity** — requirements or acceptance criteria from the
   originating issue that are missing, partial, or implemented wrong;
-  behaviour the issue never asked for (scope creep)
+  behaviour the issue never asked for (scope creep). Follow each user story
+  through the code it depends on, changed or not: what counts is that the
+  promised behaviour happens
 - **Root cause** (bug fixes) — check the PR's `## Root cause` against the
   code: does the fix act where the wrong value originates, or guard one
   consumer downstream? A downstream guard that leaves other consumers
@@ -269,8 +272,8 @@ whatever language the review is in:
   the merge, but the fixer does it: duplication, a weak test, dead code, a
   smell, a misleading name. Say what to do, so the fix needs no
   interpretation.
-- **`[note]`** — only what this change cannot put right: a pre-existing bug,
-  a decision that is the owner's, work outside the spec. Say what happens if
+- **`[note]`** — only what has nothing to do with what the spec asks for: an
+  unrelated pre-existing bug, work outside the spec. Say what happens if
   nobody acts: it goes to the human, who decides from that line.
 
 Only `[blocking]` findings block. Unsure between `[fix]` and `[note]` →
@@ -283,17 +286,24 @@ the scope diff for the others and name every location in that one finding:
 inline on the first, the full list in its body. On a re-review the
 untouched instances are out of scope, so one left out now ships.
 
-**Pre-existing bugs never block.** A bug in a line the change neither adds
-nor modifies is `[note] pre-existing: …`, however serious — fixing it is
-another issue's work, and asking the fixer for it grows the diff and costs
-a cycle. The exception: the change makes it newly reachable (it now calls
-that code with input it never received before). Then it is the change's
-bug, labelled as any other.
+**What the spec asks for has to work.** A defect that stops a user story or an
+acceptance criterion from being met is `[blocking]`, whoever wrote the line
+and whenever: a pre-existing bug included. So is code that follows an
+implementation decision to the letter while a story still fails: the story
+wins, and the finding names both. Never hand either to the human as a note.
+
+**Unrelated pre-existing bugs never block.** A bug in a line the change
+neither adds nor modifies, that no story or criterion depends on, is
+`[note] pre-existing: …`, however serious: it is another issue's work. If the
+change makes it newly reachable (it now calls that code with input it never
+received before), it is the change's bug, labelled as any other.
 
 ### 4. Post the review
 
 For each `[blocking]` and `[fix]` finding, post an inline review comment
-on the exact line, label first, per the code-host doc's post-review operation; group everything into
+on the exact line, label first, per the code-host doc's post-review operation.
+GitHub rejects a comment on a line outside the diff: put that finding in the
+summary, label and `file:line` first. Group everything into
 one review submission where the host supports it. GitHub default — use
 `line` + `side` (`position` is deprecated) and `-F` for the numeric field:
 
@@ -348,7 +358,7 @@ gh pr ready <PR>
   pending checks, and let the merge gate settle them
 - Unattended: never ask the user anything; when unsure whether a finding
   blocks, ask "would this stop me merging?" — if not, it is `[fix]`; `[note]`
-  is only for what this change cannot put right
+  is only for what has nothing to do with the spec
 - One finding per pattern, listing every location in the scope diff
-- A bug in lines the change does not touch is `[note] pre-existing`, unless
-  the change makes it newly reachable
+- A bug in lines the change does not touch is `[note] pre-existing`, unless it
+  stops something the spec asks for or the change makes it newly reachable

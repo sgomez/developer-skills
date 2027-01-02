@@ -22,6 +22,11 @@ Add the `split-spec.sh` rule to your permissions (see the README).
 - **A spec without sub-issues is no longer built as one ticket** by default.
 - **A half-published split is finished, never delivered** as if it were the
   whole spec.
+- **What the spec asks for has to work.** The review now blocks on, and the
+  fixer fixes, any bug that stops a user story, even one that was there before.
+  If an implementation decision contradicts a story, the story wins and the PR
+  says so; a fix that is hard to undo waits for you. `[note]` is only for what
+  has nothing to do with the spec.
 
 ## [0.30.0] - 2027-01-01
 

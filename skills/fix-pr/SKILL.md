@@ -138,10 +138,16 @@ run the project's checks once after the fix, in step 3.
 
 - Address every unresolved comment, except those labelled `[note]`: a review
   by review-pr labels each finding, and `[blocking]` and `[fix]` are both
-  work for you. A `[fix]` the summary lists without an inline thread is work
-  too. Leave one undone only when it is wrong or would take the change beyond
+  work for you, also when the summary lists one without an inline thread.
+  Leave one undone only when it is wrong or would take the change beyond
   its issue, and say why in its thread. `[note]` findings are the human's:
   leave them alone unless the task prompt asks for them
+- A `[blocking]` finding in code the change had not touched is still yours:
+  the spec needs it fixed here
+- Where an implementation decision and a user story conflict, do what the
+  story needs and post a change comment starting `Decision:` with what you
+  chose and why. If that would delete data, break a published contract or be
+  otherwise hard to undo, do not: report blocked, naming the choice
 - Keep changes minimal — only what feedback requests
 - A finding that names several locations is fixed at all of them; grep the
   files you touch for further instances of the same pattern

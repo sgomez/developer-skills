@@ -156,7 +156,7 @@ const REVIEW = {
   properties: {
     verdict: { enum: ['CLEAN', 'NEEDS_FIXES', 'blocked'] },
     fixes: { type: 'integer', description: 'how many findings the review labelled [fix]' },
-    notes: { type: 'array', items: { type: 'string' }, description: 'each [note] finding, one line: file:line, what it is, what happens if nobody acts. On a re-review, only the new ones' },
+    notes: { type: 'array', items: { type: 'string' }, description: 'each [note] finding (nothing the spec needs: that is [blocking]), one line: file:line, what it is, what happens if nobody acts. On a re-review, only the new ones' },
     reason: { type: 'string' },
     noNewCommits: { type: 'boolean', description: 'blocked because nothing landed since the last review' },
     held: { type: 'boolean', description: 'blocked because git says the branch is already used by another worktree' },
@@ -605,7 +605,8 @@ async function describeSpecPr(s) {
    - the "Delivers spec" line and every \`Closes\` line, copied exactly from the current body: add none, drop none;
    - \`## Summary\`: what changes, as the smallest view that shows it (a call tree, a file tree, a short diff sketch), not a list of files;
    - \`## Evidence\`: the tests that prove it, from the sub-issue PRs' test plans, and what the review confirmed. Only what those sources say;
-   - \`## Merge danger\`: one-way or two-way door (a migration, deleted data or a published contract is one-way), and what breaks if it is wrong.
+   - \`## Merge danger\`: one-way or two-way door (a migration, deleted data or a published contract is one-way), and what breaks if it is wrong;
+   - \`## Decisions\`, only if a PR comment starts with "Decision:": each one, in a line.
 4. \`gh pr edit ${s.pr} --body-file <file>\`, then read the body back and check every \`Closes\` line is still there; put back any that is not.
 
 notes: empty, or the error if the body could not be written.`,
