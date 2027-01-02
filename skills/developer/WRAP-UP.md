@@ -16,7 +16,7 @@ On the integration branch a sub-issue's `integrated` outcome means its PR
 merged into `agent/developer/spec-<N>`, not into `main`; the sub-issue is
 closed then, with a comment saying so, and its code reaches `main` with the
 spec PR. Sub-issues integrated by earlier runs are closed and not listed. `specPr.outcome` is what reached `main`: `merged`,
-`ready-to-merge`, `escalated`, or `draft` (sub-issues still undelivered, so
+`ready-to-merge` (reviewed, and its CI green where there is one), `escalated`, or `draft` (sub-issues still undelivered, so
 neither reviewed nor merged).
 
 With a **local** tracker or code host, `LOCAL-HOST.md` gives the merge

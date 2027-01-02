@@ -15,8 +15,8 @@ merge: manual
   as soon as its blockers are in; `sequential` delivers one sub-issue fully
   before the next starts.
 - `merge` — what happens to the change that reaches `main`: the spec PR for
-  a spec, the one PR for a single issue. `manual` stops at a CLEAN review:
-  the PR is marked ready and the merge is left to a human. `auto` means the
+  a spec, the one PR for a single issue. `manual` stops once the
+  review is CLEAN and the CI green: the merge is left to a human. `auto` means the
   user has **pre-authorized** the code host's merge operation (`gh pr
   merge`, `glab mr merge`, …) on that PR once its review verdict is CLEAN —
   the orchestrator merges to `main` unattended, and this line is the

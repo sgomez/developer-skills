@@ -271,7 +271,7 @@ What each rule is for:
 - **`Workflow`:** launches the orchestration without a prompt. It is
   required in headless (`-p`) runs.
 - **The scripts:** the read-only planning call, the publishing of a split
-  spec's sub-issues, the CI gate before each merge, and the wrap-up's worktree
+  spec's sub-issues, the CI gate before a merge or a handover, and the wrap-up's worktree
   cleanup.
 
 In auto mode the classifier would deny the unattended merge and the fixer's

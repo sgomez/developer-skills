@@ -17,7 +17,7 @@ A spec with sub-issues is delivered on an **integration branch**,
 with no checks gate and no review of its own — the worker ran the project
 checks; then the **spec PR** (that branch into `main`) gets one whole-spec
 review, a single fixer for everything it found, `[blocking]` or `[fix]`, and
-the one CI gate before it merges. What no fixer could do comes back in the
+the one CI gate before it merges or is handed over. What no fixer could do comes back in the
 report. Reviews of a single PR work the same way. Reviewing sub-issues one at a time misses how they fit together. A
 single issue, or one sub-issue on its own, gets its own PR into `main` and
 its own review. A local code host or tracker keeps that per-PR flow for specs
@@ -91,8 +91,9 @@ Two knobs — CLI flag > repo default > factory default; ignore any other key:
 
 - **`merge: auto`** — a CLEAN verdict leads to the checks gate and the merge.
   The committed `merge: auto` line is the user's standing authorization.
-- **`merge: manual`** — the pipeline stops at CLEAN with the PR marked ready:
-  the spec PR for a spec, the one PR otherwise. Sub-issues are merged into
+- **`merge: manual`** — the same gate, red CI and conflicts fixed included,
+  but the merge is the human's: it stops with the PR marked ready, the spec PR
+  for a spec, the one PR otherwise. Sub-issues are merged into
   the integration branch either way — that never touches `main`.
 - A **local code host** supports `manual` only: override `auto` and say so.
 

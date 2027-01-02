@@ -27,6 +27,10 @@ Add the `split-spec.sh` rule to your permissions (see the README).
   If an implementation decision contradicts a story, the story wins and the PR
   says so; a fix that is hard to undo waits for you. `[note]` is only for what
   has nothing to do with the spec.
+- **`merge: manual` waits for the CI too.** It used to stop at the review, so a
+  PR could be handed over as ready and go red later. Now a red CI or a conflict
+  is fixed first, as with `auto`; only the merge is left to you. Runs take as
+  long as the CI does.
 
 ## [0.30.0] - 2027-01-01
 

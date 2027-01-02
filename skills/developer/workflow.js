@@ -52,7 +52,7 @@ const LABEL = A.label || 'ready-for-human'
 const AGENT_LABEL = A.agentLabel || 'ready-for-agent'
 const CAP = A.execution === 'sequential' ? 1 : A.cap || 3
 const AUTO = A.merge === 'auto' && !A.localHost
-const GATE = AUTO && A.ci !== false
+const GATE = !A.localHost && A.ci !== false
 const MAX_FIX_CYCLES = 3
 const MAX_MERGE_FIXES = 4 // backstop on a main that never stops moving
 const SMALL = { model: 'haiku', effort: 'low' }
@@ -615,7 +615,7 @@ notes: empty, or the error if the body could not be written.`,
   if (!d || d.notes) log(`spec PR #${s.pr}: body not written (${d?.notes || 'agent died'})`)
 }
 
-// Checks gate → serial merge, with the red-CI retry, the fix cycles a code
+// Checks gate → serial merge (merge: manual → ready for the human), with the red-CI retry, the fix cycles a code
 // red earns, and the conflict queue for DIRTY.
 //
 // Into the integration branch there is no checks gate: the worker ran the
@@ -639,6 +639,7 @@ async function mergePath(s) {
         rerunUsed = rerunUsed || !!v.rerunUsed
       }
       if (v.verdict === 'GREEN') {
+        if (!AUTO && !s.into) return readyToMerge(s)
         const m = await mergeLock.run(() => merge(s))
         if (!m) return escalate(s, 'merge agent died')
         if (m.outcome === 'merged') {
@@ -763,7 +764,6 @@ Whatever deserves a record goes in the PR body. Report only a PR number you have
     }
   }
 
-  if (!AUTO) return readyToMerge(s)
   return mergePath(s)
 }
 
@@ -865,7 +865,7 @@ Use the title as printed, with any double quote replaced by a single one. Report
         spec.verdict = 'CLEAN'
       }
       await describeSpecPr(spec)
-      return AUTO ? mergePath(spec) : readyToMerge(spec)
+      return mergePath(spec)
     })()
   }
 }
